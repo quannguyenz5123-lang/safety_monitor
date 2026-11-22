@@ -1,0 +1,9 @@
+# ByteTrack mac dinh cua Ultralytics, chi doi 2 dong (danh dau "doi").
+# Do tren 4 clip trong data/clips: so ID giam tu 7-19 xuong 4-6, toc do khong doi.
+tracker_type: bytetrack
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.6   # doi (0.25): chi tao ID moi khi box du chac -> bot ID rac 1-2 frame
+track_buffer: 90        # doi (30): nho nguoi bi mat ~3s (o 30 FPS) truoc khi cap ID moi
+match_thresh: 0.8
+fuse_score: True

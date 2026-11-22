@@ -1,0 +1,43 @@
+"""Vẽ người (box + khung xương + trạng thái), box PPE, điểm chân, thanh trạng thái. Chữ ASCII (cv2 không có dấu)."""
+import cv2
+
+from .zones import draw_zones
+
+RED, ORANGE, GREEN, GRAY = (0, 0, 255), (0, 165, 255), (60, 200, 60), (170, 170, 170)
+PPE_COLORS = {"helmet": (60, 180, 60), "hi_vis": (170, 170, 30), "glove": (200, 120, 40), "shoe": (150, 110, 80),
+              "no_helmet": (40, 40, 230), "no_hi_vis": (0, 140, 255), "no_glove": (120, 40, 220),
+              "no_shoe": (60, 60, 160)}
+SKELETON = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14),
+            (14, 16), (0, 1), (0, 2), (1, 3), (2, 4)]
+LABEL = {"ppe": lambda d: d.upper(), "zone": lambda d: f"IN {d}", "fall": lambda d: "FALL"}
+
+
+def _label(img, text, x, y, color, scale=0.55):
+    (w, h), b = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
+    y = max(y, h + b + 2)
+    x = max(0, min(x, img.shape[1] - w - 2))
+    cv2.rectangle(img, (x, y - h - b - 2), (x + w + 2, y), color, -1)
+    cv2.putText(img, text, (x + 1, y - b), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), 1, cv2.LINE_AA)
+
+
+def draw(frame, res, zones, kpt_conf):
+    draw_zones(frame, zones, res["hot_zones"])
+    for cls, conf, (x1, y1, x2, y2) in res["ppe_dets"]:
+        cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), PPE_COLORS.get(cls, GRAY), 1)
+    for p in res["persons"]:
+        k = p["kpts"]
+        x1, y1, x2, y2 = map(int, p["box"])
+        color = RED if p["alerts"] else ORANGE if p["pending"] else GREEN
+        for a, b in SKELETON:
+            if k[a, 2] >= kpt_conf and k[b, 2] >= kpt_conf:
+                cv2.line(frame, tuple(map(int, k[a, :2])), tuple(map(int, k[b, :2])), (200, 200, 200), 1)
+        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3 if p["alerts"] else 2)
+        text = f"#{p['id']}" + "".join(" " + LABEL[kind](d) for kind, d in p["alerts"])
+        _label(frame, text, x1, y1, color)
+        for slot in p["slots"].values():  # box PPE đã gán cho người này: viền dày hơn
+            cls, _, (a, b, c, d) = slot
+            cv2.rectangle(frame, (int(a), int(b)), (int(c), int(d)), PPE_COLORS.get(cls, GRAY), 2)
+        cv2.circle(frame, p["foot"], 5, color, -1)
+    n_alert = sum(len(p["alerts"]) for p in res["persons"])
+    _label(frame, f"{res['fps']:.1f} FPS | people {len(res['persons'])} | alerts {n_alert}", 0, 28,
+           RED if n_alert else (40, 40, 40), 0.7)

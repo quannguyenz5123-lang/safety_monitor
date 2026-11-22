@@ -1,0 +1,35 @@
+# Cấu hình mặc định. Ghi đè bằng --config <file.yaml> (chỉ cần các khoá muốn đổi) hoặc tham số dòng lệnh.
+# Đường dẫn tương đối tính từ thư mục repo.
+
+source: "0"                      # 0 = webcam, đường dẫn video, rtsp://...
+camera: {width: 1280, height: 720}   # chỉ áp dụng cho webcam
+
+pose:
+  weights: models/yolo26n-pose.pt   # không có file -> ultralytics tự tải yolo26n-pose.pt
+  imgsz: 640
+  conf: 0.25                      # thấp để ByteTrack giữ ID khi bị che
+  kpt_conf: 0.3                   # keypoint có conf thấp hơn coi như không thấy
+  tracker: configs/bytetrack_tuned.yaml
+  max_box_h: 0.9                  # box người cao > 90% khung (vd tay sát camera) thì không xét vùng cấm / té ngã
+
+ppe:
+  weights: models/ppe.pt          # best.pt từ GitHub Release của repo ppe_detect (8 lớp); null = tắt PPE
+  imgsz: 640
+  conf: 0.35
+  every: 1                        # chạy model PPE mỗi N frame (N > 1 nhanh hơn, dùng lại kết quả cũ)
+  required: [helmet, hi_vis]      # mục bắt buộc; thêm glove, shoe nếu cần (vật nhỏ, dễ báo nhầm)
+
+# Luật chống nhấp nháy (rules.py: Debouncer), theo giây:
+#   bật sự kiện khi điều kiện đúng đã >= enter_s giây và tỉ lệ frame đúng trong enter_s giây gần nhất >= ratio;
+#   tắt khi điều kiện không còn đúng (hoặc mất track) liên tục exit_s giây.
+rules:
+  ppe:  {enter_s: 1.0, exit_s: 2.0, ratio: 0.6}
+  zone: {enter_s: 0.0, exit_s: 1.0, ratio: 0.5}
+  fall: {enter_s: 1.0, exit_s: 2.0, ratio: 0.7, torso_deg: 60, aspect: 1.0}
+
+data:
+  zones: data/zones.json          # vùng cấm, toạ độ chuẩn hoá 0..1
+  db: data/events.db              # SQLite: mọi sự kiện
+  snapshots: data/snapshots       # ảnh chụp lúc bắt đầu sự kiện
+
+server: {host: 127.0.0.1, port: 8080}

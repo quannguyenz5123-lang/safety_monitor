@@ -1,0 +1,248 @@
+"""Dashboard web: video trực tiếp đã vẽ + cảnh báo tức thì + lịch sử sự kiện + vẽ vùng cấm trên trình duyệt + API.
+
+  python -m dashboard.server                              # webcam 0 -> mở http://127.0.0.1:8080
+  python -m dashboard.server --source data/clips/x.mp4    # video (tự lặp, chạy đúng tốc độ thật)
+  python -m dashboard.server --host 0.0.0.0               # máy khác trong LAN xem được
+  python -m dashboard.server --webhook http://<server>/hook   # POST JSON mỗi khi bắt đầu / kết thúc sự kiện
+
+API (JSON, tài liệu tự sinh: /docs):
+  GET  /api/status                    người trong khung, cảnh báo đang diễn ra, FPS, latency, ...
+  GET  /api/events?limit=50&type=ppe  sự kiện gần nhất (type: ppe | zone | fall), mới nhất trước
+  GET  /api/events.csv                xuất toàn bộ sự kiện
+  GET  /api/events/stream             Server-Sent Events: 'alarm_start', 'alarm_end', 'status' (mỗi 0,5 s)
+  GET  /api/events/{id}/snapshot.jpg  ảnh lúc bắt đầu sự kiện
+  GET  /api/zones | PUT /api/zones    vùng cấm, toạ độ chuẩn hoá 0..1: {"zones": [[[x, y], ...], ...]}
+  GET  /video (MJPEG đã vẽ)           GET /frame.jpg (frame gốc, nền để vẽ vùng)
+"""
+import argparse
+import asyncio
+import json
+import queue
+import threading
+import time
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+import cv2
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
+from pydantic import BaseModel
+
+from monitor.config import ROOT, load_config, resolve, resolve_source
+from monitor.core import Engine, person_summary
+from monitor.events import EventStore
+from monitor.zones import load_zones, save_zones
+
+WEB = Path(__file__).resolve().parent / "web" / "index.html"
+
+
+class Worker(threading.Thread):
+    """Đọc nguồn -> Engine -> giữ JPEG mới nhất, trạng thái; đẩy sự kiện cho các client SSE (+ webhook)."""
+
+    def __init__(self, cfg, source, webhook=None):
+        super().__init__(daemon=True)
+        self.source, self.webhook = source, webhook
+        self.is_webcam = source.isdigit()
+        self.live = self.is_webcam or "://" in source      # webcam / rtsp: không lặp, không ghim tốc độ
+        self.cap = cv2.VideoCapture(int(source) if self.is_webcam else source)
+        if self.is_webcam:
+            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, cfg["camera"]["width"])
+            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg["camera"]["height"])
+        ok, frame = self.cap.read()
+        if not ok:
+            raise SystemExit(f"Không mở được nguồn video: {source}")
+        self.h, self.w = frame.shape[:2]
+        fps = self.cap.get(cv2.CAP_PROP_FPS)
+        self.src_fps = fps if fps and 1 <= fps <= 120 else 30.0
+        self.first = frame
+        self.zone_file = resolve(cfg["data"]["zones"])
+        self.store = EventStore(resolve(cfg["data"]["db"]), resolve(cfg["data"]["snapshots"]))
+        self.eng = Engine(cfg, (self.w, self.h), load_zones(self.zone_file, (self.w, self.h)), self.store, source)
+        self.cond = threading.Condition()
+        self.jpg = self.raw_jpg = None
+        self.frame_id = 0
+        self.status = {}
+        self.subs = set()                                   # queue.Queue của từng client SSE
+
+    def publish(self, kind, data):
+        for q in list(self.subs):
+            try:
+                q.put_nowait((kind, data))
+            except queue.Full:
+                pass
+        if self.webhook and kind != "status":
+            body = json.dumps({"kind": kind, **data}).encode()
+            threading.Thread(target=self._post, args=(body,), daemon=True).start()
+
+    def _post(self, body):
+        try:
+            req = urllib.request.Request(self.webhook, body, {"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=3).close()
+        except Exception as e:  # webhook lỗi không được làm dừng giám sát
+            print("[webhook] lỗi:", e)
+
+    def run(self):
+        frame, idx, t_start = self.first, 0, time.time()
+        while True:
+            if frame is None:
+                ok, frame = self.cap.read()
+                if not ok:
+                    if not self.live:                       # video: lặp lại từ đầu
+                        self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    else:
+                        time.sleep(0.2)
+                    frame = None
+                    continue
+            idx += 1
+            t = (time.time() - t_start) if self.live else idx / self.src_fps
+            raw_jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
+            res = self.eng.step(frame, t)
+            jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+            for ev in res["started"]:
+                self.publish("alarm_start", api_event(ev))
+            for ev in res["ended"]:
+                self.publish("alarm_end", api_event(ev))
+
+            status = {"source": self.source, "time": datetime.now().isoformat(timespec="seconds"),
+                      "t_s": round(t, 2), "fps": round(self.eng.fps, 1), "latency_ms": round(self.eng.latency_ms, 1),
+                      "n_people": len(res["persons"]), "active": self.eng.active(res["persons"]),
+                      "people": [person_summary(p) for p in res["persons"]],
+                      "total_ids": len(self.eng.seen_ids), "events_total": self.store.count_since(self.store.session_start),
+                      "n_zones": len(self.eng.zones), "frame_size": [self.w, self.h],
+                      "ppe_required": self.eng.required}
+            with self.cond:
+                self.jpg, self.raw_jpg, self.status = jpg, raw_jpg, status
+                self.frame_id += 1
+                self.cond.notify_all()
+            frame = None
+            if not self.live:                               # video: giữ đúng tốc độ thật
+                lag = t_start + idx / self.src_fps - time.time()
+                if lag > 0:
+                    time.sleep(lag)
+
+
+def api_event(ev):
+    if ev is None:
+        return {}
+    e = {**ev, "ongoing": bool(ev.get("ongoing"))}
+    e["snapshot"] = f"/api/events/{ev['id']}/snapshot.jpg" if ev.get("snapshot") else None
+    return e
+
+
+class ZonesIn(BaseModel):
+    zones: list[list[list[float]]]
+
+
+def make_app(w: Worker):
+    app = FastAPI(title="Safety monitor")
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(WEB)
+
+    @app.get("/video", include_in_schema=False)
+    def video():
+        def gen():
+            last = -1
+            while True:
+                with w.cond:
+                    w.cond.wait_for(lambda: w.frame_id != last, timeout=2)
+                    last, jpg = w.frame_id, w.jpg
+                if jpg:
+                    yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
+        return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+    @app.get("/frame.jpg", include_in_schema=False)
+    def frame():
+        return Response(w.raw_jpg or b"", media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/status")
+    def status():
+        return w.status
+
+    @app.get("/api/events")
+    def events(limit: int = 50, type: str = None):
+        return [api_event(e) for e in w.store.recent(limit, type)]
+
+    @app.get("/api/events.csv")
+    def events_csv():
+        return PlainTextResponse(w.store.to_csv(), media_type="text/csv",
+                                 headers={"Content-Disposition": "attachment; filename=events.csv"})
+
+    @app.get("/api/events/stream")
+    async def stream(request: Request):
+        q = queue.Queue(maxsize=500)
+        w.subs.add(q)
+
+        async def gen():
+            last_status = 0.0
+            try:
+                yield "retry: 2000\n\n"
+                while not await request.is_disconnected():
+                    sent = False
+                    while True:
+                        try:
+                            kind, data = q.get_nowait()
+                        except queue.Empty:
+                            break
+                        yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+                        sent = True
+                    if w.status and time.time() - last_status >= 0.5:
+                        last_status = time.time()
+                        yield f"event: status\ndata: {json.dumps(w.status)}\n\n"
+                    elif not sent:
+                        await asyncio.sleep(0.05)
+            finally:
+                w.subs.discard(q)
+        return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/events/{event_id}/snapshot.jpg")
+    def snapshot(event_id: int):
+        ev = w.store.get(event_id)
+        p = resolve(ev["snapshot"]) if ev and ev["snapshot"] else None
+        if not p or not p.exists():
+            raise HTTPException(404, "không có ảnh")
+        return FileResponse(p, media_type="image/jpeg")
+
+    @app.get("/api/zones")
+    def get_zones():
+        return {"frame_size": [w.w, w.h], "zones": [[[x / w.w, y / w.h] for x, y in z] for z in w.eng.zones]}
+
+    @app.put("/api/zones")
+    def put_zones(body: ZonesIn):
+        zones = []
+        for z in body.zones:
+            if len(z) < 3 or any(len(p) != 2 or not (0 <= p[0] <= 1 and 0 <= p[1] <= 1) for p in z):
+                raise HTTPException(422, "mỗi vùng >= 3 đỉnh, toạ độ chuẩn hoá 0..1")
+            zones.append([[round(x * (w.w - 1)), round(y * (w.h - 1))] for x, y in z])
+        w.eng.zones = zones          # thread xử lý đọc eng.zones mỗi frame -> áp dụng ngay
+        save_zones(w.zone_file, zones, (w.w, w.h))
+        return get_zones()
+
+    return app
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--source", help="0 = webcam, đường dẫn video, hoặc rtsp://...")
+    ap.add_argument("--config", help="file yaml ghi đè configs/default.yaml")
+    ap.add_argument("--ppe", help="file model PPE (.pt / .onnx), ghi đè ppe.weights")
+    ap.add_argument("--webhook", help="URL nhận POST JSON mỗi khi bắt đầu / kết thúc sự kiện")
+    ap.add_argument("--host")
+    ap.add_argument("--port", type=int)
+    args = ap.parse_args()
+
+    cfg = load_config(args.config)
+    if args.ppe:
+        cfg["ppe"]["weights"] = args.ppe
+    host, port = args.host or cfg["server"]["host"], args.port or cfg["server"]["port"]
+    w = Worker(cfg, resolve_source(args.source or cfg["source"]), args.webhook)
+    w.start()
+    print(f"Dashboard: http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}  (API: /docs, repo: {ROOT})")
+    uvicorn.run(make_app(w), host=host, port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

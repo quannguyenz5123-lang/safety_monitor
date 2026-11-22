@@ -1,0 +1,36 @@
+{
+  // F5 (hoac Run and Debug) -> chon 1 cau hinh. Dashboard tu mo trinh duyet khi server san sang.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Dashboard - webcam",
+      "type": "debugpy", "request": "launch", "module": "dashboard.server",
+      "args": ["--source", "0"],
+      "cwd": "${workspaceFolder}", "console": "integratedTerminal",
+      "serverReadyAction": { "pattern": "Dashboard: (https?://\S+)", "uriFormat": "%s", "action": "openExternally" }
+    },
+    {
+      "name": "Dashboard - video",
+      "type": "debugpy", "request": "launch", "module": "dashboard.server",
+      "args": ["--source", "${input:clip}"],
+      "cwd": "${workspaceFolder}", "console": "integratedTerminal",
+      "serverReadyAction": { "pattern": "Dashboard: (https?://\S+)", "uriFormat": "%s", "action": "openExternally" }
+    },
+    {
+      "name": "Dashboard - LAN (may khac xem duoc)",
+      "type": "debugpy", "request": "launch", "module": "dashboard.server",
+      "args": ["--source", "0", "--host", "0.0.0.0"],
+      "cwd": "${workspaceFolder}", "console": "integratedTerminal",
+      "serverReadyAction": { "pattern": "Dashboard: (https?://\S+)", "uriFormat": "%s", "action": "openExternally" }
+    },
+    {
+      "name": "Cua so OpenCV - video",
+      "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/run.py",
+      "args": ["--source", "${input:clip}", "--show"],
+      "cwd": "${workspaceFolder}", "console": "integratedTerminal"
+    }
+  ],
+  "inputs": [
+    { "id": "clip", "type": "promptString", "description": "Duong dan video (hoac 0 = webcam)", "default": "data/clips/sample.mp4" }
+  ]
+}
