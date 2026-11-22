@@ -77,6 +77,26 @@ Tài liệu tự sinh tại `/docs`.
 
 `--webhook URL`: tự POST JSON mỗi khi bắt đầu / kết thúc sự kiện.
 
+## Đánh giá cảnh báo thiếu mũ trên video CMOT
+
+[CMOT](https://github.com/XZ-YAN/CMOT-Dataset) (Yan et al. 2024, J. Comput. Civ. Eng., CC BY-NC 4.0 – chỉ nghiên
+cứu phi thương mại, không commit video) gồm 100 video công trường, nhãn theo track: `people-helmet` /
+`people-no-helmet` (box cả người). Tải từ link Alibaba Cloud Drive trong README của CMOT rồi giải nén, vd `D:/datasets/CMOT`.
+
+```bash
+python tools/cmot_eval.py list   --cmot D:/datasets/CMOT                    # kiểm tra tìm đủ video + fps
+python tools/cmot_eval.py videos --cmot D:/datasets/CMOT --draw_gt          # -> data/clips/cmot/*.mp4 (demo dashboard)
+python tools/cmot_eval.py eval   --cmot D:/datasets/CMOT --subset test      # -> data/cmot_eval/<thời_gian>/
+python tools/cmot_eval.py eval   --cmot D:/datasets/CMOT --names <video> --max_frames 300 --save_video   # thử nhanh
+```
+
+Chấm theo **người** (đúng cách hệ thống báo động): người dự đoán ghép với người GT theo IoU; người vi phạm = track GT
+không mũ ≥ `--min_s` giây (mặc định 1 s). Mỗi cảnh báo `no_helmet` là TP / FP (người có mũ hoặc không ghép được) /
+trùng (người đã được báo, do đổi ID) / bỏ qua. Ghi `summary.json` (P, R, F1 theo người, F1 tính cả trùng là sai,
+độ trễ báo, P/R/F1 theo frame), `per_video.csv`, `alerts.csv` (từng cảnh báo + kết quả). Video CMOT tới 2460 px,
+người nhỏ: thử `--imgsz 960`/`1280`; `--min_h 40` để bỏ người quá nhỏ (đầu không đủ pixel để nhìn mũ).
+fps lấy từ `seqinfo.ini` / file video, không có thì `--fps` (bảng fps từng video có trong README của CMOT).
+
 ## Cấu trúc
 
 ```
@@ -91,6 +111,7 @@ monitor/draw.py             vẽ box, khung xương, nhãn
 dashboard/server.py         FastAPI: MJPEG, SSE, REST API
 dashboard/web/index.html    giao diện
 run.py                      chạy không cần web (cửa sổ / ghi video)
+tools/cmot_eval.py          video CMOT -> mp4 demo + chấm cảnh báo thiếu mũ theo người
 data/                       (không commit) zones.json, events.db, snapshots/, clips/
 models/                     (không commit) ppe.pt, yolo26n-pose.pt
 ```
