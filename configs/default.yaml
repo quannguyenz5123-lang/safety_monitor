@@ -4,8 +4,17 @@
 source: "0"                      # 0 = webcam, đường dẫn video, rtsp://...
 camera: {width: 1280, height: 720}   # chỉ áp dụng cho webcam
 
+# Bật/tắt từng phần. Phần đang làm dở để false; làm xong thì bật (README mục "Trạng thái").
+#   pose=false: phát hiện người bằng detector thường (pose.detector), điểm chân = giữa cạnh dưới box.
+#   ppe / fall cần keypoint -> bật một trong hai thì pose tự bật theo.
+features:
+  pose: false
+  ppe: false
+  fall: false
+
 pose:
-  weights: models/yolo26n-pose.pt   # không có file -> ultralytics tự tải yolo26n-pose.pt
+  detector: models/yolo11n.pt       # dùng khi features.pose = false (giống bản zone-monitor)
+  weights: models/yolo26n-pose.pt   # dùng khi có pose; không có file -> ultralytics tự tải
   imgsz: 640
   conf: 0.25                      # thấp để ByteTrack giữ ID khi bị che
   kpt_conf: 0.3                   # keypoint có conf thấp hơn coi như không thấy
@@ -13,7 +22,7 @@ pose:
   max_box_h: 0.9                  # box người cao > 90% khung (vd tay sát camera) thì không xét vùng cấm / té ngã
 
 ppe:
-  weights: models/ppe.pt          # best.pt từ GitHub Release của repo ppe_detect (8 lớp); null = tắt PPE
+  weights: models/ppe.pt          # best.pt từ GitHub Release của repo ppe_detect (8 lớp)
   imgsz: 640
   conf: 0.35
   every: 1                        # chạy model PPE mỗi N frame (N > 1 nhanh hơn, dùng lại kết quả cũ)

@@ -1,8 +1,10 @@
-"""Engine: frame -> YOLO-pose + ByteTrack (người, 17 keypoint, ID) -> model PPE -> gán PPE theo keypoint
--> luật (thiếu PPE, vùng cấm, té ngã) -> vẽ -> sự kiện (SQLite + ảnh). Dùng chung cho run.py và dashboard."""
+"""Engine: frame -> phát hiện người + ByteTrack (ID; có pose thì thêm 17 keypoint) -> model PPE -> gán PPE theo
+keypoint -> luật (thiếu PPE, vùng cấm, té ngã) -> vẽ -> sự kiện (SQLite + ảnh). Dùng chung cho run.py và dashboard.
+Phần nào chạy do `features` trong config quyết định (mặc định chỉ vùng cấm)."""
 import time
 
 import cv2
+import numpy as np
 from ultralytics import YOLO
 
 from .config import model_path, resolve
@@ -18,11 +20,14 @@ KINDS = ("ppe", "zone", "fall")
 class Engine:
     def __init__(self, cfg, frame_size, zones=None, store: EventStore = None, source=""):
         pc, qc = cfg["pose"], cfg["ppe"]
+        f = cfg.get("features", {})
+        self.feat = {k: bool(f.get(k, True)) for k in ("pose", "ppe", "fall")}
+        self.feat["pose"] |= self.feat["ppe"] or self.feat["fall"]   # PPE / té ngã cần keypoint
         self.pc, self.kc = pc, pc["kpt_conf"]
-        self.pose = YOLO(model_path(pc["weights"]))
+        self.pose = YOLO(model_path(pc["weights"] if self.feat["pose"] else pc.get("detector", "yolo11n.pt")))
         self.tracker = str(resolve(pc["tracker"]))
         self.ppe = PPEDetector(model_path(qc["weights"], required=True), qc["imgsz"], qc["conf"]) \
-            if qc.get("weights") else None
+            if self.feat["ppe"] and qc.get("weights") else None
         self.ppe_every = max(1, int(qc.get("every", 1)))
         self.required = []
         if self.ppe:
@@ -46,9 +51,12 @@ class Engine:
         r = self.pose.track(frame, persist=True, tracker=self.tracker, imgsz=self.pc["imgsz"], conf=self.pc["conf"],
                             classes=[0], verbose=False)[0]
         b = r.boxes
-        if b is None or b.id is None or r.keypoints is None:
+        if b is None or b.id is None:
             return []
-        kpts = r.keypoints.data.cpu().numpy()
+        if r.keypoints is not None:
+            kpts = r.keypoints.data.cpu().numpy()
+        else:  # detector thường: không có keypoint -> điểm chân lấy giữa cạnh dưới box
+            kpts = np.zeros((len(b), 17, 3), np.float32)
         return [{"id": int(i), "box": x, "conf": float(c), "kpts": k} for i, x, c, k in
                 zip(b.id.cpu().numpy(), b.xyxy.cpu().numpy().tolist(), b.conf.cpu().numpy(), kpts)]
 
@@ -76,7 +84,7 @@ class Engine:
             z = None if big else zone_of(zones, p["foot"])
             for zi in range(len(zones)):
                 obs["zone"][(tid, f"Z{zi + 1}")] = z == zi
-            ly = None if big else is_lying(p, self.kc, **self.fall_cfg)
+            ly = None if big or not self.feat["fall"] else is_lying(p, self.kc, **self.fall_cfg)
             if ly is not None:
                 obs["fall"][(tid, "fall")] = ly
 

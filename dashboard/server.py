@@ -111,7 +111,7 @@ class Worker(threading.Thread):
                       "people": [person_summary(p) for p in res["persons"]],
                       "total_ids": len(self.eng.seen_ids), "events_total": self.store.count_since(self.store.session_start),
                       "n_zones": len(self.eng.zones), "frame_size": [self.w, self.h],
-                      "ppe_required": self.eng.required}
+                      "ppe_required": self.eng.required, "features": self.eng.feat}
             with self.cond:
                 self.jpg, self.raw_jpg, self.status = jpg, raw_jpg, status
                 self.frame_id += 1

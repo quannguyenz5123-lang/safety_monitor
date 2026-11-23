@@ -7,6 +7,20 @@ từng người theo keypoint → luật: **thiếu PPE**, **vào vùng cấm**,
 Model PPE được train ở repo nghiên cứu riêng `ppe_detect` (lớp `helmet, no_helmet, hi_vis, no_hi_vis, glove,
 no_glove, shoe, no_shoe`); repo này chỉ dùng file `best.pt` / `.onnx` của nó.
 
+## Trạng thái (2026-11-23)
+
+| Phần | Trạng thái | Bật trong `configs/default.yaml` |
+|---|---|---|
+| Dashboard live, vẽ/sửa vùng cấm, cảnh báo vào vùng, lưu sự kiện | **Dùng được** (mặc định) | luôn bật |
+| Phát hiện người + ByteTrack | Dùng được, **chưa cải tiến** (chỉ chỉnh tham số `configs/bytetrack_tuned.yaml`) | luôn bật |
+| Pose estimation (keypoint) | **Đang làm**: chưa chốt model / chưa đánh giá | `features.pose: true` |
+| Thiếu PPE theo người | **Đang làm**: model PPE đang so sánh ở `ppe_detect`; gán theo keypoint mới là bản khung | `features.ppe: true` |
+| Té ngã | **Bản khung**: luật nghiêng thân, chưa thử trên video ngã thật | `features.fall: true` |
+
+Mặc định chỉ chạy vùng cấm: detector thường (`pose.detector`, yolo11n như bản zone-monitor), điểm chân = giữa cạnh
+dưới box. Bật `ppe` hoặc `fall` thì pose tự bật theo (cần keypoint). Bật thử không cần sửa file mặc định:
+`--config configs/full.yaml` (bật cả ba), hoặc trong VS Code chọn cấu hình **Dashboard - video (bat du)**.
+
 ## Cài đặt
 
 ```bash
@@ -17,8 +31,9 @@ Model đặt trong `models/` (không commit):
 
 | File | Lấy ở đâu |
 |---|---|
-| `models/ppe.pt` | GitHub Release của `ppe_detect` (hoặc copy `runs/<run>/weights/best.pt`, vd `Q1_arch_yolo26n`) |
-| `models/yolo26n-pose.pt` | Thiếu thì Ultralytics tự tải |
+| `models/yolo11n.pt` | Detector người khi tắt pose (mặc định). Thiếu thì Ultralytics tự tải |
+| `models/yolo26n-pose.pt` | Khi bật pose. Thiếu thì Ultralytics tự tải |
+| `models/ppe.pt` | Khi bật PPE. GitHub Release của `ppe_detect` (hoặc copy `runs/<run>/weights/best.pt`, vd `Q1_arch_yolo26n`) |
 
 Dùng model PPE khác: `--ppe <đường_dẫn.pt|.onnx>` hoặc sửa `ppe.weights` trong config.
 
@@ -35,7 +50,7 @@ python run.py --source video.mp4 --out out.mp4              # ghi video đã v�
 
 VS Code: mở thư mục repo, `Ctrl+Shift+D`, chọn cấu hình (Dashboard - webcam / video / LAN, Cửa sổ OpenCV) rồi **F5**.
 
-Thử nhanh trên GTX 1660 Super (yolo26n-pose + PPE yolo26n, 640): ~16 FPS, latency ~55 ms cho cả hai model + vẽ.
+Thử nhanh trên GTX 1660 Super khi bật đủ (yolo26n-pose + PPE yolo26n, 640): ~16 FPS, latency ~55 ms cho cả hai model + vẽ.
 Muốn nhanh hơn: `ppe.every: 2` (PPE chạy cách frame), hoặc export TensorRT.
 
 ## Cách hoạt động
@@ -102,7 +117,7 @@ fps lấy từ `seqinfo.ini` / file video, không có thì `--fps` (bảng fps t
 ```
 configs/default.yaml        mọi tham số (model, ngưỡng, luật, đường dẫn); ghi đè bằng --config <file.yaml>
 configs/bytetrack_tuned.yaml  ByteTrack chỉnh để ít đổi ID (new_track_thresh 0.6, track_buffer 90)
-monitor/core.py             Engine: pose + track -> PPE -> gán -> luật -> vẽ -> sự kiện
+monitor/core.py             Engine: người + track (+ pose) -> PPE -> gán -> luật -> vẽ -> sự kiện
 monitor/ppe.py              model PPE + gán box PPE cho người theo keypoint
 monitor/rules.py            Debouncer (bật/tắt có độ trễ), điểm chân, phát hiện nằm/té
 monitor/zones.py            đọc/ghi/vẽ vùng cấm
@@ -113,7 +128,7 @@ dashboard/web/index.html    giao diện
 run.py                      chạy không cần web (cửa sổ / ghi video)
 tools/cmot_eval.py          video CMOT -> mp4 demo + chấm cảnh báo thiếu mũ theo người
 data/                       (không commit) zones.json, events.db, snapshots/, clips/
-models/                     (không commit) ppe.pt, yolo26n-pose.pt
+models/                     (không commit) yolo11n.pt, yolo26n-pose.pt, ppe.pt
 ```
 
 Nguồn: phần vùng cấm + dashboard lấy từ dự án zone-monitor (`Desktop\theis`, commit 39ba044); ý tưởng luật theo

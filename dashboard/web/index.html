@@ -313,7 +313,8 @@ function renderStatus(s) {
   $("state-t").textContent = alert ? "ALERT" : "ALL CLEAR";
   $("state-s").textContent = alert
     ? "· " + s.active.map(a => `#${a.id} ${short(a)}`).join(", ")
-    : "· PPE: " + (s.ppe_required.join(", ") || "off") + (s.n_zones ? "" : " · no zone");
+    : "· " + ["ppe", "fall"].map(k => k.toUpperCase() + (s.features[k] ? " on" : " off")).join(" · ")
+      + (s.n_zones ? "" : " · no zone");
   const per = {};
   s.active.filter(a => a.type === "zone").forEach(a => per[a.detail] = (per[a.detail] || 0) + 1);
   $("zchips").innerHTML = s.n_zones

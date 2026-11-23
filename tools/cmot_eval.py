@@ -298,6 +298,7 @@ def cmd_eval(args):
     if args.imgsz:
         cfg["pose"]["imgsz"] = cfg["ppe"]["imgsz"] = args.imgsz
     cfg["ppe"]["required"] = ["helmet"]          # CMOT chỉ có nhãn mũ
+    cfg["features"]["ppe"] = True                 # chấm cảnh báo thiếu mũ -> luôn bật PPE (kéo theo pose)
     seqs = find_sequences(args.cmot, args.subset, args.names, args.fps)
     out = ROOT / "data" / "cmot_eval" / (datetime.now().strftime("%Y-%m-%d_%H%M%S") + (f"_{args.tag}" if args.tag else ""))
     out.mkdir(parents=True, exist_ok=True)
