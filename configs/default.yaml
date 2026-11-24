@@ -32,7 +32,7 @@ ppe:
 #   bật sự kiện khi điều kiện đúng đã >= enter_s giây và tỉ lệ frame đúng trong enter_s giây gần nhất >= ratio;
 #   tắt khi điều kiện không còn đúng (hoặc mất track) liên tục exit_s giây.
 rules:
-  ppe:  {enter_s: 1.0, exit_s: 2.0, ratio: 0.6}
+  ppe:  {enter_s: 1.0, exit_s: 10.0, ratio: 0.6}   # 10 s: người khuất thân / ngả sát camera vẫn giữ 1 sự kiện
   zone: {enter_s: 0.0, exit_s: 1.0, ratio: 0.5}
   fall: {enter_s: 1.0, exit_s: 2.0, ratio: 0.7, torso_deg: 60, aspect: 1.0}
 
