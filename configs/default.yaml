@@ -27,6 +27,7 @@ ppe:
   conf: 0.35
   every: 1                        # chạy model PPE mỗi N frame (N > 1 nhanh hơn, dùng lại kết quả cũ)
   required: [helmet, hi_vis]      # mục bắt buộc; thêm glove, shoe nếu cần (vật nhỏ, dễ báo nhầm)
+  runs_dir: "G:/My Drive/Thesis/runs"   # thư mục run của ppe_detect -> chọn model ngay trên dashboard; không có thì bỏ qua
 
 # Luật chống nhấp nháy (rules.py: Debouncer), theo giây:
 #   bật sự kiện khi điều kiện đúng đã >= enter_s giây và tỉ lệ frame đúng trong enter_s giây gần nhất >= ratio;
@@ -40,5 +41,6 @@ data:
   zones: data/zones.json          # vùng cấm, toạ độ chuẩn hoá 0..1
   db: data/events.db              # SQLite: mọi sự kiện
   snapshots: data/snapshots       # ảnh chụp lúc bắt đầu sự kiện
+  settings: data/settings.json    # cài đặt đổi trên dashboard (model, ngưỡng, bật/tắt)
 
 server: {host: 127.0.0.1, port: 8080}

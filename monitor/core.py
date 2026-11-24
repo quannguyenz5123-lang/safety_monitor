@@ -1,6 +1,7 @@
 """Engine: frame -> phát hiện người + ByteTrack (ID; có pose thì thêm 17 keypoint) -> model PPE -> gán PPE theo
 keypoint -> luật (thiếu PPE, vùng cấm, té ngã) -> vẽ -> sự kiện (SQLite + ảnh). Dùng chung cho run.py và dashboard.
 Phần nào chạy do `features` trong config quyết định (mặc định chỉ vùng cấm)."""
+import threading
 import time
 
 import cv2
@@ -20,22 +21,15 @@ KINDS = ("ppe", "zone", "fall")
 class Engine:
     def __init__(self, cfg, frame_size, zones=None, store: EventStore = None, source=""):
         pc, qc = cfg["pose"], cfg["ppe"]
-        f = cfg.get("features", {})
-        self.feat = {k: bool(f.get(k, True)) for k in ("pose", "ppe", "fall")}
-        self.feat["pose"] |= self.feat["ppe"] or self.feat["fall"]   # PPE / té ngã cần keypoint
-        self.pc, self.kc = pc, pc["kpt_conf"]
-        self.pose = YOLO(model_path(pc["weights"] if self.feat["pose"] else pc.get("detector", "yolo11n.pt")))
+        self.pc, self.qc, self.kc = dict(pc), dict(qc), pc["kpt_conf"]
         self.tracker = str(resolve(pc["tracker"]))
-        self.ppe = PPEDetector(model_path(qc["weights"], required=True), qc["imgsz"], qc["conf"]) \
-            if self.feat["ppe"] and qc.get("weights") else None
         self.ppe_every = max(1, int(qc.get("every", 1)))
-        self.required = []
-        if self.ppe:
-            for it in qc.get("required", []):
-                if it in ITEMS and ITEMS[it][0] in self.ppe.classes:
-                    self.required.append(it)
-                else:
-                    print(f"[warn] Bỏ mục PPE '{it}': model không có lớp {ITEMS.get(it, ('?',))[0]}")
+        self.lock = threading.Lock()
+        self.pose = self.ppe = self._pose_kind = None
+        self.feat = {"pose": False, "ppe": False, "fall": False}
+        self.required, self._ppe_dets = [], []
+        f = cfg.get("features", {})
+        self.configure(features={k: bool(f.get(k, True)) for k in self.feat})
         self.fall_cfg = {k: cfg["rules"]["fall"][k] for k in ("torso_deg", "aspect")}
         self.deb = {k: Debouncer(**cfg["rules"][k]) for k in KINDS}
         self.zones = zones or []      # list đa giác pixel; gán list mới để đổi vùng (an toàn giữa các thread)
@@ -44,11 +38,57 @@ class Engine:
         self.open = {}                # (kind, key) -> (event_id, t_start)
         self.seen_ids = set()
         self.fps = self.latency_ms = 0.0
-        self._prev, self._n, self._ppe_dets = None, 0, []
+        self._prev, self._n = None, 0
+
+    def configure(self, features=None, ppe_weights=None, ppe_conf=None, ppe_imgsz=None, person_conf=None,
+                  required=None):
+        """Đổi cài đặt khi đang chạy (dashboard gọi từ thread khác). Model mới nạp xong mới gán vào self,
+        nên thread xử lý không bao giờ thấy trạng thái dở. Sự kiện của phần bị tắt tự đóng sau exit_s."""
+        with self.lock:
+            feat = {**self.feat, **{k: bool(v) for k, v in (features or {}).items() if k in self.feat}}
+            feat["pose"] = feat["pose"] or feat["ppe"] or feat["fall"]   # PPE / té ngã cần keypoint
+            kind = "pose" if feat["pose"] else "detector"
+            if person_conf is not None:
+                self.pc["conf"] = float(person_conf)
+            if ppe_conf is not None:
+                self.qc["conf"] = float(ppe_conf)
+            if ppe_imgsz:
+                self.qc["imgsz"] = int(ppe_imgsz)
+            if ppe_weights:
+                self.qc["weights"] = ppe_weights
+            if required is not None:
+                self.qc["required"] = list(required)
+            pose = self.pose
+            if kind != self._pose_kind:   # model mới -> tracker mới, ID bắt đầu lại
+                pose = YOLO(model_path(self.pc["weights"] if kind == "pose" else self.pc.get("detector", "yolo11n.pt")))
+            ppe = self.ppe
+            if feat["ppe"] and self.qc.get("weights"):
+                path = model_path(self.qc["weights"], required=True)
+                if ppe is None or ppe.weights != path:
+                    ppe = PPEDetector(path, self.qc["imgsz"], self.qc["conf"])
+            if ppe:
+                ppe.conf, ppe.imgsz = self.qc["conf"], self.qc["imgsz"]
+            req = []
+            for it in self.qc.get("required", []):
+                if it in ITEMS and ppe and ITEMS[it][0] in ppe.classes:
+                    req.append(it)
+                elif ppe:
+                    print(f"[warn] Bỏ mục PPE '{it}': model không có lớp {ITEMS.get(it, ('?',))[0]}")
+            self.pose, self._pose_kind, self.ppe, self.required, self.feat = pose, kind, ppe, req, feat
+            if not feat["ppe"]:
+                self._ppe_dets = []
+
+    def settings(self):
+        """Cài đặt hiện tại cho dashboard."""
+        return {"features": dict(self.feat), "ppe_weights": self.qc.get("weights"), "ppe_conf": self.qc["conf"],
+                "ppe_imgsz": self.qc["imgsz"],
+                "person_conf": self.pc["conf"], "required": list(self.qc.get("required", [])),
+                "items": [it for it, (pos, _, _) in ITEMS.items() if self.ppe and pos in self.ppe.classes]
+                if self.ppe else list(ITEMS)}
 
     # ------------------------------------------------------------------ suy luận
-    def _persons(self, frame):
-        r = self.pose.track(frame, persist=True, tracker=self.tracker, imgsz=self.pc["imgsz"], conf=self.pc["conf"],
+    def _persons(self, frame, pose):
+        r = pose.track(frame, persist=True, tracker=self.tracker, imgsz=self.pc["imgsz"], conf=self.pc["conf"],
                             classes=[0], verbose=False)[0]
         b = r.boxes
         if b is None or b.id is None:
@@ -63,11 +103,13 @@ class Engine:
     def step(self, frame, t):
         """Frame BGR (bị vẽ đè) + thời điểm t (giây). -> dict kết quả gồm 'started' / 'ended' (sự kiện mới)."""
         t0 = time.time()
-        persons = self._persons(frame)
-        if self.ppe and self._n % self.ppe_every == 0:
-            self._ppe_dets = self.ppe(frame)
+        pose, ppe, feat, required = self.pose, self.ppe, self.feat, self.required   # cài đặt có thể đổi giữa chừng
+        ppe = ppe if feat["ppe"] else None
+        persons = self._persons(frame, pose)
+        if ppe and self._n % self.ppe_every == 0:
+            self._ppe_dets = ppe(frame)
         self._n += 1
-        slots = assign(persons, self._ppe_dets, self.kc) if self.ppe else {}
+        slots = assign(persons, self._ppe_dets, self.kc) if ppe else {}
 
         zones = self.zones
         obs = {k: {} for k in KINDS}
@@ -77,14 +119,14 @@ class Engine:
             p["slots"] = slots.get(tid, {})
             p["foot"] = foot_point(p, self.kc)
             big = (p["box"][3] - p["box"][1]) >= self.pc["max_box_h"] * self.h
-            for it in self.required:
-                st = item_state(it, p["slots"], p, self.kc, self.ppe.classes)
+            for it in (required if ppe else []):
+                st = item_state(it, p["slots"], p, self.kc, ppe.classes)
                 if st is not None:
                     obs["ppe"][(tid, "no_" + it)] = st == "missing"
             z = None if big else zone_of(zones, p["foot"])
             for zi in range(len(zones)):
                 obs["zone"][(tid, f"Z{zi + 1}")] = z == zi
-            ly = None if big or not self.feat["fall"] else is_lying(p, self.kc, **self.fall_cfg)
+            ly = None if big or not feat["fall"] else is_lying(p, self.kc, **self.fall_cfg)
             if ly is not None:
                 obs["fall"][(tid, "fall")] = ly
 
@@ -106,7 +148,7 @@ class Engine:
         self._prev = now
 
         hot = {int(d[1:]) - 1 for p in persons for kind, d in p["alerts"] if kind == "zone"}
-        res = {"persons": persons, "ppe_dets": self._ppe_dets, "hot_zones": hot, "fps": self.fps}
+        res = {"persons": persons, "ppe_dets": self._ppe_dets if ppe else [], "hot_zones": hot, "fps": self.fps}
         draw(frame, res, zones, self.kc)
         res["started"], res["ended"] = self._record(frame, t, started, ended)
         return res

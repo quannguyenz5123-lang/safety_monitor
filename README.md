@@ -70,9 +70,20 @@ kiện đúng đủ `enter_s` giây với tỉ lệ frame đúng ≥ `ratio`, t�
 **Sự kiện** (`monitor/events.py`): bảng `events` trong `data/events.db` (id, type `ppe|zone|fall`, detail
 `no_helmet`/`Z1`/`fall`, track_id, thời điểm, thời lượng, ảnh `data/snapshots/`). Xuất CSV: `GET /api/events.csv`.
 
+## Cài đặt trên dashboard
+
+Cột **Cài đặt** bên trái (giao diện tiếng Việt, cùng tông màu với app Gradio của `ppe_detect`):
+- **Kiểm tra**: bật/tắt *Thiếu PPE*, *Té ngã* (vùng cấm luôn bật). Bật một trong hai thì pose tự bật.
+- **Mô hình PPE**: chọn file trong `models/` hoặc một run của `ppe_detect` (đọc từ `ppe.runs_dir`, xếp theo mAP50-95
+  ppe8 test). Run train ở 960/1280 tự dùng đúng cỡ ảnh đó khi suy luận.
+- **Mục PPE bắt buộc**: mũ, áo phản quang, găng tay, giày kín (mục model không có lớp thì bị khoá).
+- **Ngưỡng**: conf box PPE, conf phát hiện người.
+- Bấm **Áp dụng**: đổi ngay khi đang chạy (đổi model mất vài giây; bật/tắt pose thì ID người bắt đầu lại).
+  Cài đặt lưu ở `data/settings.json` và được dùng lại khi chạy **không** có `--config` / `--ppe`. Xoá file đó để về mặc định.
+
 ## Vẽ vùng cấm
 
-Trên dashboard bấm **Edit zones**: click thêm điểm, click lại điểm đầu để đóng vùng, kéo điểm để di chuyển, click
+Trên dashboard bấm **Vẽ vùng cấm**: click thêm điểm, click lại điểm đầu để đóng vùng, kéo điểm để di chuyển, click
 lên cạnh để chèn điểm, chuột phải xoá điểm/vùng, `Z` hoàn tác, `Enter` lưu, `Esc` huỷ. Lưu ở `data/zones.json`
 (toạ độ chuẩn hoá 0..1, đổi độ phân giải vẫn đúng). Đọc được `zone.json` của bản zone-monitor cũ.
 
@@ -88,6 +99,8 @@ Tài liệu tự sinh tại `/docs`.
 | `GET /api/events/stream` | Server-Sent Events: `alarm_start`, `alarm_end`, `status` (mỗi 0,5 s) |
 | `GET /api/events/{id}/snapshot.jpg` | Ảnh lúc bắt đầu sự kiện |
 | `GET` / `PUT /api/zones` | Đọc / ghi vùng: `{"zones": [[[x, y], ...], ...]}` |
+| `GET /api/models` | Model PPE chọn được (`models/*.pt` + run trong `ppe.runs_dir`, kèm mAP ppe8 test, imgsz) |
+| `GET` / `PUT /api/settings` | Bật/tắt PPE / té ngã, model PPE, ngưỡng, mục bắt buộc – đổi ngay khi đang chạy |
 | `GET /video` | Video MJPEG đã vẽ |
 
 `--webhook URL`: tự POST JSON mỗi khi bắt đầu / kết thúc sự kiện.
@@ -124,6 +137,7 @@ monitor/zones.py            đọc/ghi/vẽ vùng cấm
 monitor/events.py           SQLite + ảnh chụp
 monitor/draw.py             vẽ box, khung xương, nhãn
 dashboard/server.py         FastAPI: MJPEG, SSE, REST API
+dashboard/settings.py       danh sách model PPE chọn được + lưu cài đặt (data/settings.json)
 dashboard/web/index.html    giao diện
 run.py                      chạy không cần web (cửa sổ / ghi video)
 tools/cmot_eval.py          video CMOT -> mp4 demo + chấm cảnh báo thiếu mũ theo người

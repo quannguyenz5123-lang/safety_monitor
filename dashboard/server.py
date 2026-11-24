@@ -12,6 +12,9 @@ API (JSON, tài liệu tự sinh: /docs):
   GET  /api/events/stream             Server-Sent Events: 'alarm_start', 'alarm_end', 'status' (mỗi 0,5 s)
   GET  /api/events/{id}/snapshot.jpg  ảnh lúc bắt đầu sự kiện
   GET  /api/zones | PUT /api/zones    vùng cấm, toạ độ chuẩn hoá 0..1: {"zones": [[[x, y], ...], ...]}
+  GET  /api/models                    model PPE chọn được (models/*.pt + run trong ppe.runs_dir, kèm mAP ppe8 test)
+  GET  /api/settings | PUT ...        bật/tắt PPE / té ngã, model PPE, ngưỡng, mục PPE bắt buộc (đổi ngay khi đang chạy;
+                                      lưu data/settings.json, dùng lại lần sau nếu chạy không có --config / --ppe)
   GET  /video (MJPEG đã vẽ)           GET /frame.jpg (frame gốc, nền để vẽ vùng)
 """
 import argparse
@@ -33,7 +36,10 @@ from pydantic import BaseModel
 from monitor.config import ROOT, load_config, resolve, resolve_source
 from monitor.core import Engine, person_summary
 from monitor.events import EventStore
+from monitor.draw import PPE_COLORS
 from monitor.zones import load_zones, save_zones
+
+from .settings import list_models, load_settings, save_settings
 
 WEB = Path(__file__).resolve().parent / "web" / "index.html"
 
@@ -43,6 +49,7 @@ class Worker(threading.Thread):
 
     def __init__(self, cfg, source, webhook=None):
         super().__init__(daemon=True)
+        self.cfg = cfg
         self.source, self.webhook = source, webhook
         self.is_webcam = source.isdigit()
         self.live = self.is_webcam or "://" in source      # webcam / rtsp: không lặp, không ghim tốc độ
@@ -111,7 +118,8 @@ class Worker(threading.Thread):
                       "people": [person_summary(p) for p in res["persons"]],
                       "total_ids": len(self.eng.seen_ids), "events_total": self.store.count_since(self.store.session_start),
                       "n_zones": len(self.eng.zones), "frame_size": [self.w, self.h],
-                      "ppe_required": self.eng.required, "features": self.eng.feat}
+                      "ppe_required": self.eng.required, "features": self.eng.feat,
+                      "ppe_model": model_label(self.eng.qc.get("weights")) if self.eng.feat["ppe"] else None}
             with self.cond:
                 self.jpg, self.raw_jpg, self.status = jpg, raw_jpg, status
                 self.frame_id += 1
@@ -131,8 +139,27 @@ def api_event(ev):
     return e
 
 
+def model_label(w):
+    p = Path(str(w or ""))
+    return p.parent.parent.name.split("_", 2)[-1] if p.name == "best.pt" and p.parent.name == "weights" else p.name
+
+
+def hex_color(bgr):
+    b, g, r = bgr
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 class ZonesIn(BaseModel):
     zones: list[list[list[float]]]
+
+
+class SettingsIn(BaseModel):
+    features: dict[str, bool] | None = None    # {"ppe": true, "fall": false}; pose tự bật khi cần
+    ppe_weights: str | None = None
+    ppe_conf: float | None = None
+    ppe_imgsz: int | None = None               # cỡ ảnh suy luận PPE (run train 960/1280 nên dùng đúng cỡ đó)
+    person_conf: float | None = None
+    required: list[str] | None = None
 
 
 def make_app(w: Worker):
@@ -206,6 +233,31 @@ def make_app(w: Worker):
             raise HTTPException(404, "không có ảnh")
         return FileResponse(p, media_type="image/jpeg")
 
+    @app.get("/api/models")
+    def models():
+        return {"models": list_models(w.cfg), "current": w.eng.qc.get("weights")}
+
+    @app.get("/api/settings")
+    def get_settings():
+        return {**w.eng.settings(), "legend": {k: hex_color(v) for k, v in PPE_COLORS.items()}}
+
+    @app.put("/api/settings")
+    def put_settings(body: SettingsIn):
+        s = body.model_dump(exclude_none=True)
+        if "ppe_imgsz" in s and not 320 <= s["ppe_imgsz"] <= 1920:
+            raise HTTPException(422, "ppe_imgsz phải trong 320..1920")
+        for k in ("ppe_conf", "person_conf"):
+            if k in s and not 0.01 <= s[k] <= 0.99:
+                raise HTTPException(422, f"{k} phải trong 0.01..0.99")
+        try:
+            w.eng.configure(**s)                 # nạp model mới (vài giây) rồi mới áp dụng
+        except (SystemExit, Exception) as e:     # model_path báo thiếu file bằng SystemExit
+            raise HTTPException(422, f"Không áp dụng được: {e}")
+        cur = w.eng.settings()
+        save_settings(w.settings_file, {k: cur[k] for k in ("features", "ppe_weights", "ppe_conf", "ppe_imgsz",
+                                                             "person_conf", "required")})
+        return get_settings()
+
     @app.get("/api/zones")
     def get_zones():
         return {"frame_size": [w.w, w.h], "zones": [[[x / w.w, y / w.h] for x, y in z] for z in w.eng.zones]}
@@ -235,10 +287,21 @@ def main():
     args = ap.parse_args()
 
     cfg = load_config(args.config)
+    settings_file = resolve(cfg["data"].get("settings", "data/settings.json"))
+    saved = load_settings(settings_file)
+    if saved and not (args.config or args.ppe):  # chạy mặc định -> dùng lại cài đặt đã đổi trên giao diện
+        cfg["features"].update(saved.get("features", {}))
+        cfg["ppe"].update({k: saved[s] for k, s in (("weights", "ppe_weights"), ("conf", "ppe_conf"),
+                                                     ("imgsz", "ppe_imgsz"), ("required", "required"))
+                           if saved.get(s) is not None})
+        if saved.get("person_conf") is not None:
+            cfg["pose"]["conf"] = saved["person_conf"]
+        print(f"Dùng cài đặt đã lưu: {settings_file}")
     if args.ppe:
         cfg["ppe"]["weights"] = args.ppe
     host, port = args.host or cfg["server"]["host"], args.port or cfg["server"]["port"]
     w = Worker(cfg, resolve_source(args.source or cfg["source"]), args.webhook)
+    w.settings_file = settings_file
     w.start()
     print(f"Dashboard: http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}  (API: /docs, repo: {ROOT})")
     uvicorn.run(make_app(w), host=host, port=port, log_level="warning")

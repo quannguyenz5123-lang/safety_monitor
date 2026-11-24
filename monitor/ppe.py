@@ -24,6 +24,7 @@ LEGACY = {"vest": "hi_vis", "no_vest": "no_hi_vis"}                # checkpoint 
 
 class PPEDetector:
     def __init__(self, weights, imgsz=640, conf=0.35):
+        self.weights = weights
         self.model = YOLO(weights)
         self.names = {i: LEGACY.get(n, n) for i, n in self.model.names.items()}
         self.classes = set(self.names.values())
