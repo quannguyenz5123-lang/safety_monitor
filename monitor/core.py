@@ -13,25 +13,29 @@ from .draw import draw
 from .events import EventStore
 from .ppe import ITEMS, PPEDetector, assign, item_state
 from .rules import Debouncer, foot_point, is_lying
+from .vehicles import VehicleDetector, near_vehicle
 from .zones import zone_of
 
-KINDS = ("ppe", "zone", "fall")
+KINDS = ("ppe", "zone", "fall", "vehicle")
 
 
 class Engine:
     def __init__(self, cfg, frame_size, zones=None, store: EventStore = None, source=""):
         pc, qc = cfg["pose"], cfg["ppe"]
         self.pc, self.qc, self.kc = dict(pc), dict(qc), pc["kpt_conf"]
+        self.vc = dict(cfg.get("vehicle", {}))
+        self.veh, self._veh_dets = None, []
+        self.veh_margin = cfg["rules"].get("vehicle", {}).get("margin", 0.3)
         self.tracker = str(resolve(pc["tracker"]))
         self.ppe_every = max(1, int(qc.get("every", 1)))
         self.lock = threading.Lock()
         self.pose = self.ppe = self._pose_kind = None
-        self.feat = {"pose": False, "ppe": False, "fall": False}
+        self.feat = {"pose": False, "ppe": False, "fall": False, "vehicle": False}
         self.required, self._ppe_dets = [], []
         f = cfg.get("features", {})
-        self.configure(features={k: bool(f.get(k, True)) for k in self.feat})
+        self.configure(features={k: bool(f.get(k, k != "vehicle")) for k in self.feat})
         self.fall_cfg = {k: cfg["rules"]["fall"][k] for k in ("torso_deg", "aspect")}
-        self.deb = {k: Debouncer(**cfg["rules"][k]) for k in KINDS}
+        self.deb = {k: Debouncer(**cfg["rules"].get(k, {})) for k in KINDS}
         self.zones = zones or []      # list đa giác pixel; gán list mới để đổi vùng (an toàn giữa các thread)
         self.w, self.h = frame_size
         self.store, self.source = store, source
@@ -41,7 +45,7 @@ class Engine:
         self._prev, self._n = None, 0
 
     def configure(self, features=None, ppe_weights=None, ppe_conf=None, ppe_imgsz=None, person_conf=None,
-                  required=None):
+                  required=None, vehicle_conf=None):
         """Đổi cài đặt khi đang chạy (dashboard gọi từ thread khác). Model mới nạp xong mới gán vào self,
         nên thread xử lý không bao giờ thấy trạng thái dở. Sự kiện của phần bị tắt tự đóng sau exit_s."""
         with self.lock:
@@ -58,6 +62,14 @@ class Engine:
                 self.qc["weights"] = ppe_weights
             if required is not None:
                 self.qc["required"] = list(required)
+            if vehicle_conf is not None:
+                self.vc["conf"] = float(vehicle_conf)
+            veh = self.veh
+            if feat["vehicle"] and veh is None:
+                veh = VehicleDetector(model_path(self.vc.get("weights", "yolo11n.pt")), self.vc.get("classes"),
+                                      self.vc.get("imgsz", 640), self.vc.get("conf", 0.35))
+            if veh:
+                veh.conf = self.vc.get("conf", 0.35)
             pose = self.pose
             if kind != self._pose_kind:   # model mới -> tracker mới, ID bắt đầu lại
                 pose = YOLO(model_path(self.pc["weights"] if kind == "pose" else self.pc.get("detector", "yolo11n.pt")))
@@ -75,6 +87,9 @@ class Engine:
                 elif ppe:
                     print(f"[warn] Bỏ mục PPE '{it}': model không có lớp {ITEMS.get(it, ('?',))[0]}")
             self.pose, self._pose_kind, self.ppe, self.required, self.feat = pose, kind, ppe, req, feat
+            self.veh = veh
+            if not feat["vehicle"]:
+                self._veh_dets = []
             if not feat["ppe"]:
                 self._ppe_dets = []
 
@@ -82,6 +97,8 @@ class Engine:
         """Cài đặt hiện tại cho dashboard."""
         return {"features": dict(self.feat), "ppe_weights": self.qc.get("weights"), "ppe_conf": self.qc["conf"],
                 "ppe_imgsz": self.qc["imgsz"],
+                "vehicle_conf": self.vc.get("conf", 0.35),
+                "vehicle_model": str(self.vc.get("weights", "")), "vehicle_classes": self.vc.get("classes"),
                 "person_conf": self.pc["conf"], "required": list(self.qc.get("required", [])),
                 "items": [it for it, (pos, _, _) in ITEMS.items() if self.ppe and pos in self.ppe.classes]
                 if self.ppe else list(ITEMS)}
@@ -105,9 +122,13 @@ class Engine:
         t0 = time.time()
         pose, ppe, feat, required = self.pose, self.ppe, self.feat, self.required   # cài đặt có thể đổi giữa chừng
         ppe = ppe if feat["ppe"] else None
+        veh = self.veh if feat["vehicle"] else None
         persons = self._persons(frame, pose)
         if ppe and self._n % self.ppe_every == 0:
             self._ppe_dets = ppe(frame)
+        if veh and self._n % self.ppe_every == 0:   # model 2 chạy cùng nhịp với PPE
+            self._veh_dets = veh(frame)
+        vdets = self._veh_dets if veh else []
         self._n += 1
         slots = assign(persons, self._ppe_dets, self.kc) if ppe else {}
 
@@ -126,6 +147,10 @@ class Engine:
             z = None if big else zone_of(zones, p["foot"])
             for zi in range(len(zones)):
                 obs["zone"][(tid, f"Z{zi + 1}")] = z == zi
+            if veh:
+                near = near_vehicle(p["foot"], vdets, self.veh_margin)
+                for cls in {d[0] for d in vdets}:
+                    obs["vehicle"][(tid, cls)] = near == cls
             ly = None if big or not feat["fall"] else is_lying(p, self.kc, **self.fall_cfg)
             if ly is not None:
                 obs["fall"][(tid, "fall")] = ly
@@ -148,7 +173,7 @@ class Engine:
         self._prev = now
 
         hot = {int(d[1:]) - 1 for p in persons for kind, d in p["alerts"] if kind == "zone"}
-        res = {"persons": persons, "ppe_dets": self._ppe_dets if ppe else [], "hot_zones": hot, "fps": self.fps}
+        res = {"persons": persons, "ppe_dets": self._ppe_dets if ppe else [], "vehicles": vdets, "hot_zones": hot, "fps": self.fps}
         draw(frame, res, zones, self.kc)
         res["started"], res["ended"] = self._record(frame, t, started, ended)
         return res

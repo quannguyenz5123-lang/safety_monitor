@@ -114,7 +114,10 @@ class Worker(threading.Thread):
 
             status = {"source": self.source, "time": datetime.now().isoformat(timespec="seconds"),
                       "t_s": round(t, 2), "fps": round(self.eng.fps, 1), "latency_ms": round(self.eng.latency_ms, 1),
-                      "n_people": len(res["persons"]), "active": self.eng.active(res["persons"]),
+                      "n_people": len(res["persons"]), "n_vehicles": len(res["vehicles"]),
+                      "vehicles": [{"cls": c, "conf": round(cf, 2), "box": [round(v) for v in b]}
+                                   for c, cf, b in res["vehicles"]],
+                      "active": self.eng.active(res["persons"]),
                       "people": [person_summary(p) for p in res["persons"]],
                       "total_ids": len(self.eng.seen_ids), "events_total": self.store.count_since(self.store.session_start),
                       "n_zones": len(self.eng.zones), "frame_size": [self.w, self.h],
@@ -154,11 +157,12 @@ class ZonesIn(BaseModel):
 
 
 class SettingsIn(BaseModel):
-    features: dict[str, bool] | None = None    # {"ppe": true, "fall": false}; pose tự bật khi cần
+    features: dict[str, bool] | None = None    # {"ppe": true, "fall": false, "vehicle": true}; pose tự bật khi cần
     ppe_weights: str | None = None
     ppe_conf: float | None = None
     ppe_imgsz: int | None = None               # cỡ ảnh suy luận PPE (run train 960/1280 nên dùng đúng cỡ đó)
     person_conf: float | None = None
+    vehicle_conf: float | None = None
     required: list[str] | None = None
 
 
@@ -246,7 +250,7 @@ def make_app(w: Worker):
         s = body.model_dump(exclude_none=True)
         if "ppe_imgsz" in s and not 320 <= s["ppe_imgsz"] <= 1920:
             raise HTTPException(422, "ppe_imgsz phải trong 320..1920")
-        for k in ("ppe_conf", "person_conf"):
+        for k in ("ppe_conf", "person_conf", "vehicle_conf"):
             if k in s and not 0.01 <= s[k] <= 0.99:
                 raise HTTPException(422, f"{k} phải trong 0.01..0.99")
         try:
@@ -255,7 +259,7 @@ def make_app(w: Worker):
             raise HTTPException(422, f"Không áp dụng được: {e}")
         cur = w.eng.settings()
         save_settings(w.settings_file, {k: cur[k] for k in ("features", "ppe_weights", "ppe_conf", "ppe_imgsz",
-                                                             "person_conf", "required")})
+                                                             "person_conf", "vehicle_conf", "required")})
         return get_settings()
 
     @app.get("/api/zones")
@@ -296,6 +300,8 @@ def main():
                            if saved.get(s) is not None})
         if saved.get("person_conf") is not None:
             cfg["pose"]["conf"] = saved["person_conf"]
+        if saved.get("vehicle_conf") is not None:
+            cfg["vehicle"]["conf"] = saved["vehicle_conf"]
         print(f"Dùng cài đặt đã lưu: {settings_file}")
     if args.ppe:
         cfg["ppe"]["weights"] = args.ppe

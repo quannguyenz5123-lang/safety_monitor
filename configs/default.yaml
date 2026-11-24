@@ -11,6 +11,7 @@ features:
   pose: false
   ppe: false
   fall: false
+  vehicle: false    # model 2: phương tiện công trường + luật người ở gần xe
 
 pose:
   detector: models/yolo11n.pt       # dùng khi features.pose = false (giống bản zone-monitor)
@@ -29,6 +30,14 @@ ppe:
   required: [helmet, hi_vis]      # mục bắt buộc; thêm glove, shoe nếu cần (vật nhỏ, dễ báo nhầm)
   runs_dir: "G:/My Drive/Thesis/runs"   # thư mục run của ppe_detect -> chọn model ngay trên dashboard; không có thì bỏ qua
 
+# Model 2: phương tiện / máy móc công trường. Tạm dùng model COCO (car, truck, bus, motorcycle);
+# có model train riêng (phiên "Model 2") thì đổi weights -> models/vehicle.pt và classes: null (lấy mọi lớp).
+vehicle:
+  weights: models/yolo11n.pt
+  classes: [car, truck, bus, motorcycle]
+  imgsz: 640
+  conf: 0.35
+
 # Luật chống nhấp nháy (rules.py: Debouncer), theo giây:
 #   bật sự kiện khi điều kiện đúng đã >= enter_s giây và tỉ lệ frame đúng trong enter_s giây gần nhất >= ratio;
 #   tắt khi điều kiện không còn đúng (hoặc mất track) liên tục exit_s giây.
@@ -36,6 +45,7 @@ rules:
   ppe:  {enter_s: 1.0, exit_s: 10.0, ratio: 0.6}   # 10 s: người khuất thân / ngả sát camera vẫn giữ 1 sự kiện
   zone: {enter_s: 0.0, exit_s: 1.0, ratio: 0.5}
   fall: {enter_s: 1.0, exit_s: 2.0, ratio: 0.7, torso_deg: 60, aspect: 1.0}
+  vehicle: {enter_s: 0.5, exit_s: 2.0, ratio: 0.6, margin: 0.3}   # margin: nới box xe 30% mỗi cạnh = vùng "gần xe"
 
 data:
   zones: data/zones.json          # vùng cấm, toạ độ chuẩn hoá 0..1

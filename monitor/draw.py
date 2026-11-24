@@ -9,7 +9,9 @@ PPE_COLORS = {"helmet": (60, 180, 60), "hi_vis": (170, 170, 30), "glove": (200, 
               "no_shoe": (60, 60, 160)}
 SKELETON = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14),
             (14, 16), (0, 1), (0, 2), (1, 3), (2, 4)]
-LABEL = {"ppe": lambda d: d.upper(), "zone": lambda d: f"IN {d}", "fall": lambda d: "FALL"}
+LABEL = {"ppe": lambda d: d.upper(), "zone": lambda d: f"IN {d}", "fall": lambda d: "FALL",
+         "vehicle": lambda d: f"NEAR {d.upper()}"}
+VEHICLE_COLOR = (200, 80, 160)   # tím (BGR)
 
 
 def _label(img, text, x, y, color, scale=0.55):
@@ -22,6 +24,9 @@ def _label(img, text, x, y, color, scale=0.55):
 
 def draw(frame, res, zones, kpt_conf):
     draw_zones(frame, zones, res["hot_zones"])
+    for cls, conf, (x1, y1, x2, y2) in res.get("vehicles", []):
+        cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), VEHICLE_COLOR, 2)
+        _label(frame, f"{cls} {conf:.2f}", int(x1), int(y1), VEHICLE_COLOR, 0.5)
     for cls, conf, (x1, y1, x2, y2) in res["ppe_dets"]:
         cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), PPE_COLORS.get(cls, GRAY), 1)
     for p in res["persons"]:
@@ -39,5 +44,6 @@ def draw(frame, res, zones, kpt_conf):
             cv2.rectangle(frame, (int(a), int(b)), (int(c), int(d)), PPE_COLORS.get(cls, GRAY), 2)
         cv2.circle(frame, p["foot"], 5, color, -1)
     n_alert = sum(len(p["alerts"]) for p in res["persons"])
-    _label(frame, f"{res['fps']:.1f} FPS | people {len(res['persons'])} | alerts {n_alert}", 0, 28,
+    nv = f" | vehicles {len(res['vehicles'])}" if res.get("vehicles") else ""
+    _label(frame, f"{res['fps']:.1f} FPS | people {len(res['persons'])}{nv} | alerts {n_alert}", 0, 28,
            RED if n_alert else (40, 40, 40), 0.7)
