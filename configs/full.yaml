@@ -1,2 +1,5 @@
 # Bật đủ các phần đang làm (pose + PPE + té ngã) để thử. Chạy: --config configs/full.yaml
+# Đổi model PPE khi chạy: --ppe <đường_dẫn best.pt> (vd RT-DETR-l của Q1)
 features: {pose: true, ppe: true, fall: true}
+ppe:
+  required: [helmet, hi_vis, glove]
