@@ -26,6 +26,7 @@ ppe:
   weights: models/ppe.pt          # best.pt từ GitHub Release của repo ppe_detect (8 lớp)
   imgsz: 640
   conf: 0.35
+  postproc: true                   # chống box trùng: NMS theo lớp + bỏ box lồng + lớp trái nghĩa giữ conf cao hơn
   every: 1                        # chạy model PPE mỗi N frame (N > 1 nhanh hơn, dùng lại kết quả cũ)
   required: [helmet, hi_vis]      # mục bắt buộc; thêm glove, shoe nếu cần (vật nhỏ, dễ báo nhầm)
   runs_dir: "G:/My Drive/Thesis/runs"   # thư mục run của ppe_detect -> chọn model ngay trên dashboard; không có thì bỏ qua

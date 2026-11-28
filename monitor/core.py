@@ -77,7 +77,7 @@ class Engine:
             if feat["ppe"] and self.qc.get("weights"):
                 path = model_path(self.qc["weights"], required=True)
                 if ppe is None or ppe.weights != path:
-                    ppe = PPEDetector(path, self.qc["imgsz"], self.qc["conf"])
+                    ppe = PPEDetector(path, self.qc["imgsz"], self.qc["conf"], self.qc.get("postproc", True))
             if ppe:
                 ppe.conf, ppe.imgsz = self.qc["conf"], self.qc["imgsz"]
             req = []

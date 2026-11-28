@@ -56,6 +56,10 @@ Muốn nhanh hơn: `ppe.every: 2` (PPE chạy cách frame), hoặc export Tensor
 
 ## Cách hoạt động
 
+**Chống box trùng** (`monitor/postproc.py`, chép từ ppe-detect `src/postproc.py`; tắt bằng `ppe.postproc: false`):
+YOLO26 / RT-DETR không chạy NMS nên có box ngón tay trong box bàn tay, 2 box áo lồng nhau, glove + no_glove trên cùng tay
+→ NMS theo lớp (IoU 0,5) → bỏ box cùng lớp lồng ≥ 80% → cặp lớp trái nghĩa trên cùng vật chỉ giữ box conf cao hơn.
+
 **Gán PPE theo keypoint** (`monitor/ppe.py`): box mũ ↔ mũi/mắt/tai, áo ↔ vai/hông, găng ↔ cổ tay, giày ↔ cổ chân.
 Box PPE thuộc về người có keypoint của bộ phận nằm trong box (nới thêm một chút). Mỗi người: trạng thái từng mục
 `ok` / `missing` / không biết (không thấy bộ phận → không báo, tránh báo nhầm khi bị che). Model không có lớp âm

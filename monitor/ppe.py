@@ -8,6 +8,8 @@ găng/giày: mỗi keypoint (trái/phải) 1 box. Box conf cao gán trước; ch
 import numpy as np
 from ultralytics import YOLO
 
+from .postproc import opposites, postprocess
+
 # mục -> (lớp có, lớp không, bộ phận)
 ITEMS = {
     "helmet": ("helmet", "no_helmet", "head"),
@@ -23,20 +25,25 @@ LEGACY = {"vest": "hi_vis", "no_vest": "no_hi_vis"}                # checkpoint 
 
 
 class PPEDetector:
-    def __init__(self, weights, imgsz=640, conf=0.35):
+    def __init__(self, weights, imgsz=640, conf=0.35, postproc=True):
         self.weights = weights
         self.model = YOLO(weights)
         self.names = {i: LEGACY.get(n, n) for i, n in self.model.names.items()}
         self.classes = set(self.names.values())
         self.imgsz, self.conf = imgsz, conf
+        self.postproc = postproc            # chống box trùng (monitor/postproc.py)
+        self.opp = opposites(self.names, ITEMS)
 
     def __call__(self, frame):
         """-> list (tên_lớp, conf, [x1, y1, x2, y2])."""
         b = self.model.predict(frame, imgsz=self.imgsz, conf=self.conf, verbose=False)[0].boxes
         if b is None or len(b) == 0:
             return []
-        return [(self.names[int(c)], float(cf), x) for c, cf, x in
-                zip(b.cls.cpu().numpy(), b.conf.cpu().numpy(), b.xyxy.cpu().numpy().tolist())]
+        cls, cf, xy = b.cls.cpu().numpy(), b.conf.cpu().numpy(), b.xyxy.cpu().numpy()
+        if self.postproc:
+            k = postprocess(cls, cf, xy, self.opp)
+            cls, cf, xy = cls[k], cf[k], xy[k]
+        return [(self.names[int(c)], float(f), x) for c, f, x in zip(cls, cf, xy.tolist())]
 
 
 def anchors(person, part, kpt_conf):
