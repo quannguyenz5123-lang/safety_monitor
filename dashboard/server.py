@@ -21,6 +21,7 @@ import argparse
 import asyncio
 import json
 import queue
+import socket
 import threading
 import time
 import urllib.request
@@ -280,6 +281,31 @@ def make_app(w: Worker):
     return app
 
 
+def check_port(host, port):
+    """Cổng đang bận (thường do dashboard lần trước chưa tắt) -> thoát với hướng dẫn, khỏi chờ nạp model."""
+    with socket.socket() as c:      # Windows cho bind 127.0.0.1 dù server cũ giữ 0.0.0.0 -> thử kết nối trước
+        c.settimeout(0.5)
+        busy = c.connect_ex(("127.0.0.1" if host == "0.0.0.0" else host, port)) == 0
+    with socket.socket() as s:
+        try:
+            s.bind((host, port))
+        except OSError:
+            busy = True
+    if busy:
+        raise SystemExit(f"Cổng {port} đang bận - có thể dashboard lần trước vẫn chạy. Dừng nó (Shift+F5 trong "
+                             f"VS Code / đóng terminal cũ), hoặc chạy với --port {port + 10}.")
+
+
+def lan_ip():
+    """IP của máy trong mạng LAN (UDP connect không gửi gói nào, chỉ để hệ điều hành chọn card mạng)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+        except OSError:
+            return "<IP máy này: ipconfig>"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", help="0 = webcam, đường dẫn video, hoặc rtsp://...")
@@ -306,10 +332,14 @@ def main():
     if args.ppe:
         cfg["ppe"]["weights"] = args.ppe
     host, port = args.host or cfg["server"]["host"], args.port or cfg["server"]["port"]
+    check_port(host, port)          # trước khi nạp model: báo ngay nếu dashboard cũ còn chạy
     w = Worker(cfg, resolve_source(args.source or cfg["source"]), args.webhook)
     w.settings_file = settings_file
     w.start()
     print(f"Dashboard: http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}  (API: /docs, repo: {ROOT})")
+    if host == "0.0.0.0":
+        print(f"Máy khác cùng Wi-Fi/LAN mở: http://{lan_ip()}:{port}  (không vào được: xem README mục Chạy -> tường lửa)")
+    print("Dừng: Shift+F5 trong VS Code, hoặc Ctrl+C ở terminal.")
     uvicorn.run(make_app(w), host=host, port=port, log_level="warning")
 
 

@@ -40,6 +40,29 @@ Dùng model PPE khác: `--ppe <đường_dẫn.pt|.onnx>` hoặc sửa `ppe.weig
 
 ## Chạy
 
+### Trong VS Code (dễ nhất)
+
+1. **File → Open Folder…** → `D:\projects\safety-monitor` (lần đầu cài extension *Python* nếu VS Code gợi ý).
+2. **Ctrl+Shift+D** (biểu tượng ▷ có con bọ ở thanh trái) → ô chọn trên cùng, chọn một dòng:
+   - `1. Dashboard - video mẫu` – clip `data/clips/sample.mp4`, tự lặp
+   - `2. Dashboard - webcam`
+   - `3. Dashboard - chọn nguồn / cho máy khác xem` – hỏi đường dẫn video (hoặc `0`, `rtsp://...`), rồi hỏi
+     *chỉ máy này* hay *cả máy khác cùng Wi-Fi* (khi demo cho hội đồng xem trên điện thoại/laptop)
+   - `4. Không web - cửa sổ OpenCV` – bật đủ PPE/té ngã/xe, `q` để thoát
+3. **F5**. Đợi model nạp (~10 s), trình duyệt tự mở dashboard. Terminal in địa chỉ (và địa chỉ LAN nếu chọn
+   "cả máy khác").
+4. Bật **Thiếu PPE / Té ngã / Gần phương tiện** ở cột **Cài đặt** → **Áp dụng**. Lần sau mở lại vẫn nhớ.
+
+**Dừng**: **Shift+F5** (hoặc nút ■ đỏ trên thanh điều khiển). Chạy lại: **Ctrl+Shift+F5**. Quên dừng mà chạy
+lần nữa thì server báo *"Cổng 8080 đang bận"* ngay – dừng bản cũ trước.
+
+**Máy khác không vào được** (chọn "cả máy khác" mà điện thoại mở không lên): lần đầu Windows hỏi tường lửa thì
+chọn **Allow**. Không thấy hỏi thì mở PowerShell *Run as Administrator* chạy một lần:
+`New-NetFirewallRule -DisplayName "Safety monitor 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private`.
+Wi-Fi phải để **Private** (Settings → Network & internet → Wi-Fi → mạng đang dùng → Private network).
+
+### Dòng lệnh
+
 ```bash
 python -m dashboard.server                                  # webcam 0 -> http://127.0.0.1:8080
 python -m dashboard.server --source data/clips/sample.mp4   # video (tự lặp)
@@ -49,7 +72,7 @@ python run.py --source video.mp4 --show                     # không cần web: 
 python run.py --source video.mp4 --out out.mp4              # ghi video đã vẽ
 ```
 
-VS Code: mở thư mục repo, `Ctrl+Shift+D`, chọn cấu hình (Dashboard - webcam / video / LAN, Cửa sổ OpenCV) rồi **F5**.
+Dừng: `Ctrl+C`. Đổi cổng: `--port 8090`. Bật đủ các phần ngay từ đầu (bỏ qua cài đặt đã lưu): `--config configs/full.yaml`.
 
 Thử nhanh trên GTX 1660 Super khi bật đủ (yolo26n-pose + PPE yolo26n, 640): ~16 FPS, latency ~55 ms cho cả hai model + vẽ.
 Muốn nhanh hơn: `ppe.every: 2` (PPE chạy cách frame), hoặc export TensorRT.
