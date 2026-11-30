@@ -37,6 +37,7 @@ class Engine:
         self.fall_cfg = {k: cfg["rules"]["fall"][k] for k in ("torso_deg", "aspect")}
         self.deb = {k: Debouncer(**cfg["rules"].get(k, {})) for k in KINDS}
         self.zones = zones or []      # list đa giác pixel; gán list mới để đổi vùng (an toàn giữa các thread)
+        self.zone_tol = cfg["rules"]["zone"].get("tol", 0.02)   # dung sai mép vùng, tỉ lệ chiều cao khung
         self.w, self.h = frame_size
         self.store, self.source = store, source
         self.open = {}                # (kind, key) -> (event_id, t_start)
@@ -144,7 +145,7 @@ class Engine:
                 st = item_state(it, p["slots"], p, self.kc, ppe.classes)
                 if st is not None:
                     obs["ppe"][(tid, "no_" + it)] = st == "missing"
-            z = None if big else zone_of(zones, p["foot"])
+            z = None if big else zone_of(zones, p["foot"], self.zone_tol * self.h)
             for zi in range(len(zones)):
                 obs["zone"][(tid, f"Z{zi + 1}")] = z == zi
             if veh:

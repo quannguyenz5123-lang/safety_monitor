@@ -92,6 +92,9 @@ Box PPE thuộc về người có keypoint của bộ phận nằm trong box (n�
 kiện đúng đủ `enter_s` giây với tỉ lệ frame đúng ≥ `ratio`, tắt khi không đúng liên tục `exit_s` giây (hoặc mất track).
 - **Thiếu PPE**: mục trong `ppe.required` (mặc định `helmet, hi_vis`; thêm `glove, shoe` nếu cần) ở trạng thái `missing`.
 - **Vùng cấm**: điểm chân (trung bình cổ chân; không thấy thì giữa cạnh dưới box) nằm trong đa giác. Mặc định báo ngay.
+  Điểm ngoài cạnh vùng ≤ `rules.zone.tol` (2% chiều cao khung) vẫn tính là trong: người đứng sát camera bị cắt ở mép
+  dưới có điểm chân đúng mép ảnh, còn vùng vẽ tay thường hụt mép vài px → trước đây báo chập chờn.
+  Hướng dẫn chạy có hình (cho người dùng / buổi demo): `docs/HUONG_DAN_CHAY.docx`.
 - **Gần phương tiện** (model 2, `monitor/vehicles.py`): điểm chân nằm trong box xe nới thêm `rules.vehicle.margin`
   (30% mỗi cạnh). Model đặt ở `vehicle.weights`; có model công trường thì đổi sang `models/vehicle.pt` và `vehicle.classes: null`.
   Hạn chế: người lái trong cabin cũng bị tính là "gần".

@@ -27,10 +27,11 @@ def save_zones(path: Path, zones, frame_size):
     path.write_text(json.dumps(data, indent=1))
 
 
-def zone_of(zones, pt):
-    """Chỉ số vùng (0..) chứa điểm pt, None nếu không thuộc vùng nào."""
+def zone_of(zones, pt, tol=0.0):
+    """Chỉ số vùng (0..) chứa điểm pt, None nếu không thuộc vùng nào. tol (pixel): điểm nằm ngoài cạnh vùng không
+    quá tol vẫn tính là trong - người bị cắt ở mép ảnh có điểm chân đúng mép ảnh, còn vùng vẽ tay thường hụt mép vài px."""
     for i, z in enumerate(zones):
-        if cv2.pointPolygonTest(np.array(z, np.int32), (float(pt[0]), float(pt[1])), False) >= 0:
+        if cv2.pointPolygonTest(np.array(z, np.int32), (float(pt[0]), float(pt[1])), tol > 0) >= -tol:
             return i
     return None
 
