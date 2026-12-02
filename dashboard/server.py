@@ -368,14 +368,21 @@ def check_port(host, port):
                              f"VS Code / đóng terminal cũ), hoặc chạy với --port {port + 10}.")
 
 
-def lan_ip():
-    """IP của máy trong mạng LAN (UDP connect không gửi gói nào, chỉ để hệ điều hành chọn card mạng)."""
+def lan_ips():
+    """Mọi IPv4 của máy trong mạng LAN (Wi-Fi, dây, hotspot 192.168.137.x), card mạng chính đứng đầu."""
+    ips = []
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
-            s.connect(("10.255.255.255", 1))
-            return s.getsockname()[0]
+            s.connect(("10.255.255.255", 1))   # UDP connect không gửi gói nào, chỉ để hệ điều hành chọn card mạng
+            ips.append(s.getsockname()[0])
         except OSError:
-            return "<IP máy này: ipconfig>"
+            pass
+    try:
+        ips += [a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+    except OSError:
+        pass
+    ips = [ip for ip in dict.fromkeys(ips) if not ip.startswith(("127.", "169.254."))]
+    return ips or ["<IP máy này: ipconfig>"]
 
 
 def main():
@@ -410,7 +417,10 @@ def main():
     w.start()
     print(f"Dashboard: http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}  (API: /docs, repo: {ROOT})")
     if host == "0.0.0.0":
-        print(f"Máy khác cùng Wi-Fi/LAN mở: http://{lan_ip()}:{port}  (không vào được: xem README mục Chạy -> tường lửa)")
+        for ip in lan_ips():
+            note = "  (hotspot của máy này)" if ip.startswith("192.168.137.") else ""
+            print(f"Máy khác cùng Wi-Fi/LAN mở: http://{ip}:{port}{note}")
+        print("  Không vào được: xem README mục Chạy -> tường lửa. Bật hotspot sau khi chạy: dùng http://192.168.137.1:" + str(port))
     print("Dừng: Shift+F5 trong VS Code, hoặc Ctrl+C ở terminal.")
     uvicorn.run(make_app(w), host=host, port=port, log_level="warning")
 

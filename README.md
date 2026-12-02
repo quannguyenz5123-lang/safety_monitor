@@ -60,6 +60,13 @@ lần nữa thì server báo *"Cổng 8080 đang bận"* ngay – dừng bản c
 chọn **Allow**. Không thấy hỏi thì mở PowerShell *Run as Administrator* chạy một lần:
 `New-NetFirewallRule -DisplayName "Safety monitor 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private`.
 Wi-Fi phải để **Private** (Settings → Network & internet → Wi-Fi → mạng đang dùng → Private network).
+Lỡ bấm Cancel ở hộp thoại tường lửa thì Windows tạo rule **Block python.exe** (rule chặn thắng rule cho phép) – xoá:
+`Get-NetFirewallRule -DisplayName "python.exe" | Where-Object Action -eq Block | Remove-NetFirewallRule`.
+
+**Dùng hotspot của laptop** (Wi-Fi phòng demo chặn thiết bị nói chuyện với nhau, hoặc không có Wi-Fi): Settings →
+Network & internet → Mobile hotspot → On, điện thoại kết nối vào hotspot đó, mở `http://192.168.137.1:8080`
+(IP hotspot Windows luôn là 192.168.137.1; server in sẵn dòng này). Vẫn không vào được thì cho phép thêm riêng dải hotspot:
+`New-NetFirewallRule -DisplayName "Safety monitor hotspot" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -RemoteAddress 192.168.137.0/24`.
 
 ### Dòng lệnh
 
