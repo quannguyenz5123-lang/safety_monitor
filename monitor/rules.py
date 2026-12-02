@@ -11,11 +11,13 @@ class Debouncer:
     Bật sự kiện: điều kiện đúng lần đầu cách đây >= enter_s giây và tỉ lệ frame đúng trong enter_s giây gần nhất
     >= ratio (enter_s = 0: bật ngay frame đầu). Tắt: không có frame đúng nào trong exit_s giây (người đã sửa,
     ra khỏi vùng, hoặc mất track). Key không được quan sát ở frame (vd không thấy đầu) thì không tính đúng lẫn sai.
+    clear_s (tuỳ chọn): tắt sớm khi trong clear_s giây gần nhất tỉ lệ frame đúng < 1 - ratio (vd model thấy người
+    đã mặc hi_vis ở đa số frame) – không thì model nhấp nháy đúng/sai làm sự kiện giữ mãi vì exit_s bị đặt lại.
     """
 
-    def __init__(self, enter_s=1.0, exit_s=2.0, ratio=0.6, **_):
-        self.enter_s, self.exit_s, self.ratio = enter_s, exit_s, ratio
-        self.st = {}  # key -> {"hist", "since", "last_hit", "on"}
+    def __init__(self, enter_s=1.0, exit_s=2.0, ratio=0.6, clear_s=None, **_):
+        self.enter_s, self.exit_s, self.ratio, self.clear_s = enter_s, exit_s, ratio, clear_s
+        self.st = {}  # key -> {"hist", "rhist", "since", "last_hit", "on"}
 
     def update(self, t, obs):
         """obs: {key: True/False} ở frame này. -> (key mới bật, [(key, t_bật, t_đúng_cuối)] vừa tắt)."""
@@ -25,8 +27,12 @@ class Debouncer:
             if s is None:
                 if not hit:
                     continue
-                s = self.st[key] = {"hist": deque(), "since": t, "last_hit": t, "on": None}
+                s = self.st[key] = {"hist": deque(), "rhist": deque(), "since": t, "last_hit": t, "on": None}
             s["hist"].append((t, hit))
+            if self.clear_s:
+                s["rhist"].append((t, hit))
+                while t - s["rhist"][0][0] > self.clear_s:
+                    s["rhist"].popleft()
             if hit:
                 s["last_hit"] = t
             while s["hist"] and t - s["hist"][0][0] > self.enter_s:
@@ -40,6 +46,12 @@ class Debouncer:
                 if s["on"] is not None:
                     ended.append((key, s["on"], s["last_hit"]))
                 del self.st[key]
+            elif self.clear_s and s["on"] is not None and key in obs:
+                r = s["rhist"]
+                if (len(r) >= 3 and r[-1][0] - r[0][0] >= 0.5 * self.clear_s
+                        and sum(h for _, h in r) < (1 - self.ratio) * len(r)):
+                    ended.append((key, s["on"], s["last_hit"]))
+                    del self.st[key]
         return started, ended
 
     def is_on(self, key):

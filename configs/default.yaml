@@ -43,7 +43,7 @@ vehicle:
 #   bật sự kiện khi điều kiện đúng đã >= enter_s giây và tỉ lệ frame đúng trong enter_s giây gần nhất >= ratio;
 #   tắt khi điều kiện không còn đúng (hoặc mất track) liên tục exit_s giây.
 rules:
-  ppe:  {enter_s: 1.0, exit_s: 10.0, ratio: 0.6}   # 10 s: người khuất thân / ngả sát camera vẫn giữ 1 sự kiện
+  ppe:  {enter_s: 1.0, exit_s: 10.0, ratio: 0.6, clear_s: 2.0}   # 10 s: người khuất thân / ngả sát camera vẫn giữ 1 sự kiện; clear_s: 2 s gần nhất đa số frame đã mặc -> tắt ngay
   zone: {enter_s: 0.0, exit_s: 2.0, ratio: 0.5, tol: 0.02}   # tol: điểm chân ngoài cạnh vùng <= 2% chiều cao khung vẫn tính trong (người bị cắt ở mép ảnh)
   fall: {enter_s: 1.0, exit_s: 2.0, ratio: 0.7, torso_deg: 60, aspect: 1.0}
   vehicle: {enter_s: 0.5, exit_s: 2.0, ratio: 0.6, margin: 0.3}   # margin: nới box xe 30% mỗi cạnh = vùng "gần xe"
