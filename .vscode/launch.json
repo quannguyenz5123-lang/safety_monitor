@@ -1,44 +1,28 @@
 {
-  // CHẠY: Ctrl+Shift+D -> chọn 1 dòng ở ô trên cùng -> F5.   DỪNG: Shift+F5 (hoặc nút ■ đỏ).
-  // Trình duyệt tự mở dashboard khi server sẵn sàng. Bật/tắt PPE, té ngã, xe ngay trên dashboard
-  // (cột Cài đặt -> Áp dụng); lần sau mở lại vẫn nhớ.
+  // CHẠY: F5 -> chọn nguồn -> chọn ai xem. Trình duyệt tự mở dashboard.   DỪNG: Shift+F5 (hoặc nút ■ đỏ).
+  // Đổi video / webcam, bật PPE, té ngã, xe... ngay trên dashboard; lần sau mở lại vẫn nhớ.
+  // "Cho máy khác xem": máy khác phải nhập mật khẩu in ở terminal (lưu trong data/password.txt).
+  // Không cần web (cửa sổ OpenCV): python run.py --show --config configs/full.yaml (README).
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "1. Dashboard - video mẫu",
-      "type": "debugpy", "request": "launch", "module": "dashboard.server",
-      "args": ["--source", "data/clips/sample.mp4"],
-      "cwd": "${workspaceFolder}", "console": "integratedTerminal",
-      "serverReadyAction": { "pattern": "Dashboard: (https?://\\S+)", "uriFormat": "%s", "action": "openExternally" }
-    },
-    {
-      "name": "2. Dashboard - webcam",
-      "type": "debugpy", "request": "launch", "module": "dashboard.server",
-      "args": ["--source", "0"],
-      "cwd": "${workspaceFolder}", "console": "integratedTerminal",
-      "serverReadyAction": { "pattern": "Dashboard: (https?://\\S+)", "uriFormat": "%s", "action": "openExternally" }
-    },
-    {
-      "name": "3. Dashboard - chọn nguồn / cho máy khác xem",
+      "name": "Chạy dashboard",
       "type": "debugpy", "request": "launch", "module": "dashboard.server",
       "args": ["--source", "${input:source}", "--host", "${input:host}"],
       "cwd": "${workspaceFolder}", "console": "integratedTerminal",
       "serverReadyAction": { "pattern": "Dashboard: (https?://\\S+)", "uriFormat": "%s", "action": "openExternally" }
-    },
-    {
-      "name": "4. Không web - cửa sổ OpenCV",
-      "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/run.py",
-      "args": ["--source", "${input:source}", "--show", "--config", "configs/full.yaml"],
-      "cwd": "${workspaceFolder}", "console": "integratedTerminal"
     }
   ],
   "inputs": [
-    { "id": "source", "type": "promptString",
-      "description": "Video (đường dẫn .mp4), 0 = webcam, hoặc rtsp://...", "default": "data/clips/sample.mp4" },
+    { "id": "source", "type": "pickString", "description": "Nguồn lúc bắt đầu (đổi được trên dashboard)",
+      "options": [
+        { "label": "Video mẫu", "value": "data/clips/sample.mp4" },
+        { "label": "Webcam", "value": "0" }
+      ], "default": "data/clips/sample.mp4" },
     { "id": "host", "type": "pickString", "description": "Ai xem được dashboard?",
       "options": [
         { "label": "Chỉ máy này", "value": "127.0.0.1" },
-        { "label": "Cả máy khác cùng Wi-Fi/LAN (điện thoại, laptop hội đồng)", "value": "0.0.0.0" }
+        { "label": "Cả máy khác cùng Wi-Fi / hotspot (cần mật khẩu)", "value": "0.0.0.0" }
       ], "default": "127.0.0.1" }
   ]
 }

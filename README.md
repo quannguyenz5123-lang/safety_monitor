@@ -20,7 +20,7 @@ no_glove, shoe, no_shoe`); repo này chỉ dùng file `best.pt` / `.onnx` của 
 
 Mặc định chỉ chạy vùng cấm: detector thường (`pose.detector`, yolo11n như bản zone-monitor), điểm chân = giữa cạnh
 dưới box. Bật `ppe` hoặc `fall` thì pose tự bật theo (cần keypoint). Bật thử không cần sửa file mặc định:
-`--config configs/full.yaml` (bật cả ba), hoặc trong VS Code chọn cấu hình **Dashboard - video (bat du)**.
+`--config configs/full.yaml` (bật cả ba), hoặc bật ngay trên dashboard (cột **Cài đặt** → **Áp dụng**).
 
 ## Cài đặt
 
@@ -43,18 +43,20 @@ Dùng model PPE khác: `--ppe <đường_dẫn.pt|.onnx>` hoặc sửa `ppe.weig
 ### Trong VS Code (dễ nhất)
 
 1. **File → Open Folder…** → `D:\projects\safety-monitor` (lần đầu cài extension *Python* nếu VS Code gợi ý).
-2. **Ctrl+Shift+D** (biểu tượng ▷ có con bọ ở thanh trái) → ô chọn trên cùng, chọn một dòng:
-   - `1. Dashboard - video mẫu` – clip `data/clips/sample.mp4`, tự lặp
-   - `2. Dashboard - webcam`
-   - `3. Dashboard - chọn nguồn / cho máy khác xem` – hỏi đường dẫn video (hoặc `0`, `rtsp://...`), rồi hỏi
-     *chỉ máy này* hay *cả máy khác cùng Wi-Fi* (khi demo cho hội đồng xem trên điện thoại/laptop)
-   - `4. Không web - cửa sổ OpenCV` – bật đủ PPE/té ngã/xe, `q` để thoát
-3. **F5**. Đợi model nạp (~10 s), trình duyệt tự mở dashboard. Terminal in địa chỉ (và địa chỉ LAN nếu chọn
+2. **F5** (hoặc Ctrl+Shift+D → ▷ *Chạy dashboard*). VS Code hỏi 2 câu:
+   - **Nguồn**: *Video mẫu* (`data/clips/sample.mp4`, tự lặp) hoặc *Webcam*. Video khác / RTSP đổi ngay trên
+     dashboard (ô **Video** dưới khung camera).
+   - **Ai xem**: *Chỉ máy này*, hoặc *Cả máy khác cùng Wi-Fi / hotspot* – điện thoại, laptop hội đồng phải nhập
+     **mật khẩu** in ở terminal (tên đăng nhập gõ gì cũng được; chính laptop chạy server không bị hỏi).
+3. Đợi model nạp (~10 s), trình duyệt tự mở dashboard. Terminal in địa chỉ (và địa chỉ LAN + mật khẩu nếu chọn
    "cả máy khác").
 4. Bật **Thiếu PPE / Té ngã / Gần phương tiện** ở cột **Cài đặt** → **Áp dụng**. Lần sau mở lại vẫn nhớ.
 
 **Dừng**: **Shift+F5** (hoặc nút ■ đỏ trên thanh điều khiển). Chạy lại: **Ctrl+Shift+F5**. Quên dừng mà chạy
 lần nữa thì server báo *"Cổng 8080 đang bận"* ngay – dừng bản cũ trước.
+
+**Mật khẩu cho máy khác**: lần đầu tự tạo 6 số, lưu `data/password.txt` (không commit), lần sau dùng lại. Đổi: sửa
+file đó, hoặc chạy `--password <mk>`, hoặc thêm `password: "..."` vào `server:` trong config.
 
 **Máy khác không vào được** (chọn "cả máy khác" mà điện thoại mở không lên): lần đầu Windows hỏi tường lửa thì
 chọn **Allow**. Không thấy hỏi thì mở PowerShell *Run as Administrator* chạy một lần:
@@ -74,7 +76,7 @@ Network & internet → Mobile hotspot → On, điện thoại kết nối vào h
 python -m dashboard.server                                  # webcam 0 -> http://127.0.0.1:8080
 python -m dashboard.server --source data/clips/sample.mp4   # video (tự lặp)
 python -m dashboard.server --source rtsp://user:pass@ip:554/...
-python -m dashboard.server --host 0.0.0.0                   # máy khác trong LAN xem được
+python -m dashboard.server --host 0.0.0.0                   # máy khác trong LAN xem được (cần mật khẩu)
 python run.py --source video.mp4 --show                     # không cần web: cửa sổ OpenCV (q để thoát)
 python run.py --source video.mp4 --out out.mp4              # ghi video đã vẽ
 ```

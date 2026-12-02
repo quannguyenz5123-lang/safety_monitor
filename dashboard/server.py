@@ -2,7 +2,7 @@
 
   python -m dashboard.server                              # webcam 0 -> mở http://127.0.0.1:8080
   python -m dashboard.server --source data/clips/x.mp4    # video (tự lặp, chạy đúng tốc độ thật)
-  python -m dashboard.server --host 0.0.0.0               # máy khác trong LAN xem được
+  python -m dashboard.server --host 0.0.0.0               # máy khác trong LAN xem được (hỏi mật khẩu, xem data/password.txt)
   python -m dashboard.server --webhook http://<server>/hook   # POST JSON mỗi khi bắt đầu / kết thúc sự kiện
 
 API (JSON, tài liệu tự sinh: /docs):
@@ -21,6 +21,8 @@ API (JSON, tài liệu tự sinh: /docs):
 """
 import argparse
 import asyncio
+import base64
+import secrets
 import json
 import queue
 import socket
@@ -214,8 +216,47 @@ class SettingsIn(BaseModel):
     required: list[str] | None = None
 
 
-def make_app(w: Worker):
+LOCAL = ("127.0.0.1", "::1", "localhost")
+
+
+def get_password(cfg, arg, host):
+    """Mật khẩu cho máy khác: --password > server.password > data/password.txt (tự tạo 6 số lần đầu).
+    Chỉ cần khi mở cho máy khác (host không phải 127.0.0.1)."""
+    if host in LOCAL:
+        return None
+    pw = arg or cfg["server"].get("password")
+    if pw:
+        return str(pw)
+    f = resolve(cfg["server"].get("password_file", "data/password.txt"))
+    if f.exists() and f.read_text(encoding="utf-8").strip():
+        return f.read_text(encoding="utf-8").strip()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    pw = f"{secrets.randbelow(10**6):06d}"
+    f.write_text(pw + "\n", encoding="utf-8")
+    return pw
+
+
+def make_app(w: Worker, password=None):
     app = FastAPI(title="Safety monitor")
+
+    if password:
+        @app.middleware("http")
+        async def auth(request: Request, call_next):
+            """Máy khác phải nhập mật khẩu (HTTP Basic: trình duyệt tự hỏi, tên đăng nhập gõ gì cũng được).
+            Truy cập từ chính máy chạy server (127.0.0.1) không hỏi."""
+            if request.client and request.client.host in LOCAL:
+                return await call_next(request)
+            h = request.headers.get("authorization", "")
+            if h.lower().startswith("basic "):
+                try:
+                    given = base64.b64decode(h[6:]).decode("utf-8").partition(":")[2]
+                except ValueError:
+                    given = ""
+                if secrets.compare_digest(given.encode(), password.encode()):
+                    return await call_next(request)
+                await asyncio.sleep(1)      # sai mật khẩu: chậm lại, khó dò
+            return Response("Cần mật khẩu", status_code=401,
+                            headers={"WWW-Authenticate": 'Basic realm="Safety monitor", charset="UTF-8"'})
 
     @app.get("/", include_in_schema=False)
     def index():
@@ -391,7 +432,8 @@ def main():
     ap.add_argument("--config", help="file yaml ghi đè configs/default.yaml")
     ap.add_argument("--ppe", help="file model PPE (.pt / .onnx), ghi đè ppe.weights")
     ap.add_argument("--webhook", help="URL nhận POST JSON mỗi khi bắt đầu / kết thúc sự kiện")
-    ap.add_argument("--host")
+    ap.add_argument("--host", help="127.0.0.1 = chỉ máy này; 0.0.0.0 = cả máy khác cùng mạng (cần mật khẩu)")
+    ap.add_argument("--password", help="mật khẩu cho máy khác (mặc định: data/password.txt, tự tạo 6 số)")
     ap.add_argument("--port", type=int)
     args = ap.parse_args()
 
@@ -412,6 +454,7 @@ def main():
         cfg["ppe"]["weights"] = args.ppe
     host, port = args.host or cfg["server"]["host"], args.port or cfg["server"]["port"]
     check_port(host, port)          # trước khi nạp model: báo ngay nếu dashboard cũ còn chạy
+    password = get_password(cfg, args.password, host)
     w = Worker(cfg, resolve_source(args.source or cfg["source"]), args.webhook)
     w.settings_file = settings_file
     w.start()
@@ -421,8 +464,9 @@ def main():
             note = "  (hotspot của máy này)" if ip.startswith("192.168.137.") else ""
             print(f"Máy khác cùng Wi-Fi/LAN mở: http://{ip}:{port}{note}")
         print("  Không vào được: xem README mục Chạy -> tường lửa. Bật hotspot sau khi chạy: dùng http://192.168.137.1:" + str(port))
+        print(f"  Mật khẩu: {password}   (tên đăng nhập gõ gì cũng được; đổi: sửa data/password.txt hoặc --password)")
     print("Dừng: Shift+F5 trong VS Code, hoặc Ctrl+C ở terminal.")
-    uvicorn.run(make_app(w), host=host, port=port, log_level="warning")
+    uvicorn.run(make_app(w, password), host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":
