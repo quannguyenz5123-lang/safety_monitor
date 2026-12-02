@@ -62,6 +62,30 @@ def _inside(xy, box, m):
     return (xy[:, 0] >= x1 - dx) & (xy[:, 0] <= x2 + dx) & (xy[:, 1] >= y1 - dy) & (xy[:, 1] <= y2 + dy)
 
 
+LIMB_KPTS = {9: "hands", 10: "hands", 15: "feet", 16: "feet"}   # cổ tay / cổ chân
+
+
+def limb_filter(persons, dets, kpt_conf, reach=1.5):
+    """Bỏ box tay (glove/no_glove) mà keypoint chi gần nhất là CỔ CHÂN, và box giày mà keypoint gần nhất là CỔ TAY
+    (model hay nhầm bàn chân trần thành no_glove). Theo hướng pose-guided của Xiong & Tang (2021): PPE chỉ hợp lệ
+    ở đúng bộ phận cơ thể. Không có cổ tay/cổ chân nào trong `reach` x đường chéo box thì giữ nguyên (không đủ căn cứ)."""
+    kp = [(p["kpts"][i, :2], part) for p in persons for i, part in LIMB_KPTS.items() if p["kpts"][i, 2] >= kpt_conf]
+    if not kp:
+        return dets
+    xy = np.array([q for q, _ in kp])
+    out = []
+    for cls, conf, box in dets:
+        part = CLASS_PART.get(cls)
+        if part in PAIRED:
+            c = np.array([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2])
+            d = np.linalg.norm(xy - c, axis=1)
+            j = int(d.argmin())
+            if d[j] <= reach * (np.hypot(box[2] - box[0], box[3] - box[1]) + 1e-6) and kp[j][1] != part:
+                continue
+        out.append((cls, conf, box))
+    return out
+
+
 def assign(persons, dets, kpt_conf):
     """dets: list (lớp, conf, xyxy). -> {person_id: {chỗ: (lớp, conf, xyxy)}}, chỗ = 'head' | 'body' | chỉ số kpt."""
     out = {p["id"]: {} for p in persons}

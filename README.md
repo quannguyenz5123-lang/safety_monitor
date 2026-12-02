@@ -83,6 +83,13 @@ Muốn nhanh hơn: `ppe.every: 2` (PPE chạy cách frame), hoặc export Tensor
 YOLO26 / RT-DETR không chạy NMS nên có box ngón tay trong box bàn tay, 2 box áo lồng nhau, glove + no_glove trên cùng tay
 → NMS theo lớp (IoU 0,5) → bỏ box cùng lớp lồng ≥ 80% → cặp lớp trái nghĩa trên cùng vật chỉ giữ box conf cao hơn.
 
+**Lọc PPE theo pose** (theo hướng *pose-guided* của Xiong & Tang 2021, *Automation in Construction* 130:103828 –
+PPE chỉ hợp lệ ở đúng bộ phận cơ thể): (1) `ppe.limb_filter` – box `glove/no_glove` mà keypoint chi gần nhất là cổ chân
+(và box giày gần cổ tay) bị bỏ, vì model hay nhận bàn chân trần là `no_glove`; (2) `ppe.show_unassigned: false` – chỉ
+vẽ box gán được vào một người, box trên nền (chăn, khăn, đống quần áo) không hiện. Box đó vốn không tạo cảnh báo.
+Đo 2026-12-02: video phòng 309 frame – 19 box trên frame không người → 0; clip Pexels 19832481 – bớt 18% box, 15 box
+tay ở chân bị bỏ. Trị tận gốc cần train lại (thêm ~5% ảnh nền không người, khuyến nghị 0–10% của Ultralytics).
+
 **Gán PPE theo keypoint** (`monitor/ppe.py`): box mũ ↔ mũi/mắt/tai, áo ↔ vai/hông, găng ↔ cổ tay, giày ↔ cổ chân.
 Box PPE thuộc về người có keypoint của bộ phận nằm trong box (nới thêm một chút). Mỗi người: trạng thái từng mục
 `ok` / `missing` / không biết (không thấy bộ phận → không báo, tránh báo nhầm khi bị che). Model không có lớp âm

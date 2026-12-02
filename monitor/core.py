@@ -11,7 +11,7 @@ from ultralytics import YOLO
 from .config import model_path, resolve
 from .draw import LABEL, PPE_COLORS, _label, draw
 from .events import EventStore
-from .ppe import ITEMS, PPEDetector, assign, item_state
+from .ppe import ITEMS, PPEDetector, assign, item_state, limb_filter
 from .rules import Debouncer, foot_point, is_lying
 from .vehicles import VehicleDetector, near_vehicle
 from .zones import draw_zones, zone_of
@@ -131,7 +131,9 @@ class Engine:
             self._veh_dets = veh(frame)
         vdets = self._veh_dets if veh else []
         self._n += 1
-        slots = assign(persons, self._ppe_dets, self.kc) if ppe else {}
+        dets = limb_filter(persons, self._ppe_dets, self.kc) if ppe and self.qc.get("limb_filter", True) \
+            else (self._ppe_dets if ppe else [])
+        slots = assign(persons, dets, self.kc) if ppe else {}
 
         zones = self.zones
         obs = {k: {} for k in KINDS}
@@ -174,7 +176,11 @@ class Engine:
         self._prev = now
 
         hot = {int(d[1:]) - 1 for p in persons for kind, d in p["alerts"] if kind == "zone"}
-        res = {"persons": persons, "ppe_dets": self._ppe_dets if ppe else [], "vehicles": vdets, "hot_zones": hot, "fps": self.fps}
+        # lọc theo pose (Xiong & Tang 2021): chỉ vẽ box PPE gán được vào bộ phận của một người -> bỏ box rác trên
+        # nền (chăn, khăn, quần áo...). ppe.show_unassigned: true để xem mọi box của model (debug).
+        shown = dets if self.qc.get("show_unassigned", False) else \
+            [d for p in persons for d in p["slots"].values()]
+        res = {"persons": persons, "ppe_dets": shown if ppe else [], "vehicles": vdets, "hot_zones": hot, "fps": self.fps}
         clean = frame.copy() if started else None      # ảnh sự kiện vẽ trên frame sạch (chỉ người vi phạm)
         draw(frame, res, zones, self.kc)
         res["started"], res["ended"] = self._record(clean, t, started, ended, persons)
