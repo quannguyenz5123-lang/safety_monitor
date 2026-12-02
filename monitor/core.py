@@ -11,7 +11,7 @@ from ultralytics import YOLO
 from .config import model_path, resolve
 from .draw import LABEL, PPE_COLORS, _label, draw
 from .events import EventStore
-from .ppe import ITEMS, PPEDetector, assign, item_state, limb_filter
+from .ppe import ITEMS, LabelSmoother, PPEDetector, assign, item_state, limb_filter
 from .rules import Debouncer, foot_point, is_lying
 from .vehicles import VehicleDetector, near_vehicle
 from .zones import draw_zones, zone_of
@@ -42,6 +42,7 @@ class Engine:
         self.store, self.source = store, source
         self.open = {}                # (kind, key) -> (event_id, t_start)
         self.seen_ids = set()
+        self.smooth = LabelSmoother(float(qc.get("smooth_s", 1.0)))   # nhãn PPE theo (người, chỗ)
         self.fps = self.latency_ms = 0.0
         self._prev, self._n = None, 0
 
@@ -135,12 +136,15 @@ class Engine:
             else (self._ppe_dets if ppe else [])
         slots = assign(persons, dets, self.kc) if ppe else {}
 
+        for p in persons:
+            p["slots"] = slots.get(p["id"], {})
+        if ppe:
+            self.smooth(t, persons)
         zones = self.zones
         obs = {k: {} for k in KINDS}
         for p in persons:
             tid = p["id"]
             self.seen_ids.add(tid)
-            p["slots"] = slots.get(tid, {})
             p["foot"] = foot_point(p, self.kc)
             big = (p["box"][3] - p["box"][1]) >= self.pc["max_box_h"] * self.h
             for it in (required if ppe else []):
@@ -245,6 +249,7 @@ class Engine:
         self.source = source
         self.zones = []
         self.seen_ids = set()
+        self.smooth.reset()
         self._ppe_dets, self._veh_dets = [], []
         pred = getattr(self.pose, "predictor", None)
         for tr in getattr(pred, "trackers", None) or []:

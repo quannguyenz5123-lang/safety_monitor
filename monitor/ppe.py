@@ -131,3 +131,36 @@ def item_state(item, slots, person, kpt_conf, model_classes):
     if neg not in model_classes and any(i >= 0 for i, _ in anchors(person, part, kpt_conf)):
         return "missing"
     return None
+
+
+class LabelSmoother:
+    """Làm mượt nhãn PPE theo thời gian cho từng (ID người, chỗ) – chỗ = 'head' | 'body' | kpt cổ tay/cổ chân.
+    Mỗi frame chấm độc lập nên ca khó (vd tay nắm sát camera, conf ~0,5) nhãn lật glove <-> no_glove liên tục. Giữ
+    (t, lớp, conf) trong `window` giây gần nhất, hiển thị lớp có tổng conf lớn nhất (bỏ phiếu có trọng số trên
+    track, kiểu temporal voting của detect-trên-video). Box giữ của frame hiện tại; frame không có box thì không vẽ."""
+
+    def __init__(self, window=1.0):
+        self.window = window
+        self.hist = {}            # (tid, chỗ) -> list (t, lớp, conf)
+
+    def __call__(self, t, persons):
+        if self.window <= 0:
+            return
+        for p in persons:
+            out = {}
+            for slot, (cls, conf, box) in p["slots"].items():
+                h = self.hist.setdefault((p["id"], slot), [])
+                h.append((t, cls, conf))
+                h[:] = [e for e in h if t - e[0] <= self.window]
+                score = {}
+                for _, c, f in h:
+                    score[c] = score.get(c, 0.0) + f
+                best = max(score, key=score.get)
+                n = sum(1 for e in h if e[1] == best)
+                out[slot] = (best, score[best] / n, box)       # conf = TB conf của lớp thắng trong cửa sổ
+            p["slots"] = out
+        for k in [k for k, h in self.hist.items() if not h or t - h[-1][0] > self.window]:
+            del self.hist[k]
+
+    def reset(self):
+        self.hist = {}

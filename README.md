@@ -89,6 +89,9 @@ PPE chỉ hợp lệ ở đúng bộ phận cơ thể): (1) `ppe.limb_filter` �
 vẽ box gán được vào một người, box trên nền (chăn, khăn, đống quần áo) không hiện. Box đó vốn không tạo cảnh báo.
 Ngoại lệ `ppe.unassigned_conf: 0.7`: box không gán được mà conf ≥ 0,7 vẫn vẽ (vd chỉ thấy cánh tay sát webcam, pose
 không ra người; box rác trên nền ở 2 video phòng đều < 0,7).
+**Làm mượt nhãn** (`ppe.smooth_s: 1.0`, `LabelSmoother`): mỗi (ID người, chỗ – đầu/thân/từng bàn tay/bàn chân) giữ
+kết quả 1 s gần nhất, hiện lớp có tổng conf lớn nhất → hết lật glove ↔ no_glove từng frame. Clip Pexels 19832481
+(153 frame): số lần lật nhãn áo 48 → 8, tay 11 → 5. Nhãn đã làm mượt cũng là đầu vào luật cảnh báo PPE.
 Đo 2026-12-02: video phòng 309 frame – 19 box trên frame không người → 0; clip Pexels 19832481 – bớt 18% box, 15 box
 tay ở chân bị bỏ. Trị tận gốc cần train lại (thêm ~5% ảnh nền không người, khuyến nghị 0–10% của Ultralytics).
 
