@@ -12,6 +12,7 @@ SKELETON = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12),
 LABEL = {"ppe": lambda d: d.upper(), "zone": lambda d: f"IN {d}", "fall": lambda d: "FALL",
          "vehicle": lambda d: f"NEAR {d.upper()}"}
 VEHICLE_COLOR = (200, 80, 160)   # tím (BGR)
+SHOW_PERSON = False   # box người + khung xương (pose chỉ chạy ngầm để gán PPE cho từng người); True để debug
 
 
 def _label(img, text, x, y, color, scale=0.55):
@@ -29,22 +30,34 @@ def draw(frame, res, zones, kpt_conf):
         _label(frame, f"{cls} {conf:.2f}", int(x1), int(y1), VEHICLE_COLOR, 0.5)
     for cls, conf, (x1, y1, x2, y2) in res["ppe_dets"]:
         cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), PPE_COLORS.get(cls, GRAY), 1)
+    labels = []
     for p in res["persons"]:
         k = p["kpts"]
         x1, y1, x2, y2 = map(int, p["box"])
         color = RED if p["alerts"] else ORANGE if p["pending"] else GREEN
-        for a, b in SKELETON:
-            if k[a, 2] >= kpt_conf and k[b, 2] >= kpt_conf:
-                cv2.line(frame, tuple(map(int, k[a, :2])), tuple(map(int, k[b, :2])), (200, 200, 200), 1)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3 if p["alerts"] else 2)
-        text = f"#{p['id']}" + "".join(" " + LABEL[kind](d) for kind, d in p["alerts"])
-        _label(frame, text, x1, min(y2 + 20, frame.shape[0] - 1), color)  # dưới box: trên đầu đã có nhãn mũ
+        if SHOW_PERSON:
+            for a, b in SKELETON:
+                if k[a, 2] >= kpt_conf and k[b, 2] >= kpt_conf:
+                    cv2.line(frame, tuple(map(int, k[a, :2])), tuple(map(int, k[b, :2])), (200, 200, 200), 1)
+            cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3 if p["alerts"] else 2)
         for slot in p["slots"].values():  # box PPE đã gán cho người này: viền dày hơn
             cls, _, (a, b, c, d) = slot
             cv2.rectangle(frame, (int(a), int(b)), (int(c), int(d)), PPE_COLORS.get(cls, GRAY), 2)
-        cv2.circle(frame, p["foot"], 5, color, -1)
+        if p["alerts"]:
+            text = f"#{p['id']}" + "".join(" " + LABEL[kind](d) for kind, d in p["alerts"])
+            # nhãn vi phạm dưới box PPE âm của người (vd no_hi_vis), không có thì dưới box mũ/áo, cuối cùng box người
+            slots = list(p["slots"].values())
+            want = {d for _, d in p["alerts"]}
+            anchor = next((s[2] for s in slots if s[0] in want), None) or \
+                next((s[2] for s in slots if s[0].startswith("no_")), None) or \
+                next((s[2] for s in slots), None) or p["box"]
+            labels.append((text, int(anchor[0]), min(int(anchor[3]) + 16, frame.shape[0] - 1)))
+            if any(kind == "zone" for kind, _ in p["alerts"]) or SHOW_PERSON:
+                cv2.circle(frame, p["foot"], 5, color, -1)
     for cls, conf, (x1, y1, x2, y2) in res["ppe_dets"]:  # tên lớp trên mọi box PPE (vẽ sau cùng để không bị che)
         _label(frame, f"{cls} {conf:.2f}", int(x1), int(y1), PPE_COLORS.get(cls, GRAY), 0.4)
+    for text, x, y in labels:
+        _label(frame, text, x, y, RED, 0.5)
     n_alert = sum(len(p["alerts"]) for p in res["persons"])
     nv = f" | vehicles {len(res['vehicles'])}" if res.get("vehicles") else ""
     _label(frame, f"{res['fps']:.1f} FPS | people {len(res['persons'])}{nv} | alerts {n_alert}", 0, 28,
