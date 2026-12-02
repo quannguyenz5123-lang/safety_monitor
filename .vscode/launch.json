@@ -1,7 +1,7 @@
 {
   // CHẠY: F5 -> chọn nguồn -> chọn ai xem. Trình duyệt tự mở dashboard.   DỪNG: Shift+F5 (hoặc nút ■ đỏ).
   // Đổi video / webcam, bật PPE, té ngã, xe... ngay trên dashboard; lần sau mở lại vẫn nhớ.
-  // "Cho máy khác xem": máy khác phải nhập mật khẩu in ở terminal (lưu trong data/password.txt).
+  // "Cả máy khác": terminal in 2 mật khẩu - người xem (chỉ xem) và quản trị (sửa được); máy này không bị hỏi.
   // Không cần web (cửa sổ OpenCV): python run.py --show --config configs/full.yaml (README).
   "version": "0.2.0",
   "configurations": [
@@ -22,7 +22,7 @@
     { "id": "host", "type": "pickString", "description": "Ai xem được dashboard?",
       "options": [
         { "label": "Chỉ máy này", "value": "127.0.0.1" },
-        { "label": "Cả máy khác cùng Wi-Fi / hotspot (cần mật khẩu)", "value": "0.0.0.0" }
+        { "label": "Cả máy khác: Wi-Fi / hotspot / Tailscale (cần mật khẩu)", "value": "0.0.0.0" }
       ], "default": "127.0.0.1" }
   ]
 }

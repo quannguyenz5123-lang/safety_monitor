@@ -69,4 +69,4 @@ data:
   snapshots: data/snapshots       # ảnh chụp lúc bắt đầu sự kiện
   settings: data/settings.json    # cài đặt đổi trên dashboard (model, ngưỡng, bật/tắt)
 
-server: {host: 127.0.0.1, port: 8080}   # host 0.0.0.0: máy khác phải nhập mật khẩu (data/password.txt, tự tạo 6 số; hoặc thêm password: "...")
+server: {host: 127.0.0.1, port: 8080}   # host 0.0.0.0: máy khác nhập mật khẩu người xem (data/password.txt, chỉ xem) hoặc quản trị (data/admin_password.txt); tự tạo lần đầu, hoặc thêm password: / admin_password:

@@ -46,8 +46,8 @@ Dùng model PPE khác: `--ppe <đường_dẫn.pt|.onnx>` hoặc sửa `ppe.weig
 2. **F5** (hoặc Ctrl+Shift+D → ▷ *Chạy dashboard*). VS Code hỏi 2 câu:
    - **Nguồn**: *Video mẫu* (`data/clips/sample.mp4`, tự lặp) hoặc *Webcam*. Video khác / RTSP đổi ngay trên
      dashboard (ô **Video** dưới khung camera).
-   - **Ai xem**: *Chỉ máy này*, hoặc *Cả máy khác cùng Wi-Fi / hotspot* – điện thoại, laptop hội đồng phải nhập
-     **mật khẩu** in ở terminal (tên đăng nhập gõ gì cũng được; chính laptop chạy server không bị hỏi).
+   - **Ai xem**: *Chỉ máy này*, hoặc *Cả máy khác: Wi-Fi / hotspot / Tailscale* – điện thoại, laptop hội đồng phải
+     nhập **mật khẩu** in ở terminal (tên đăng nhập gõ gì cũng được; chính laptop chạy server không bị hỏi).
 3. Đợi model nạp (~10 s), trình duyệt tự mở dashboard. Terminal in địa chỉ (và địa chỉ LAN + mật khẩu nếu chọn
    "cả máy khác").
 4. Bật **Thiếu PPE / Té ngã / Gần phương tiện** ở cột **Cài đặt** → **Áp dụng**. Lần sau mở lại vẫn nhớ.
@@ -55,8 +55,27 @@ Dùng model PPE khác: `--ppe <đường_dẫn.pt|.onnx>` hoặc sửa `ppe.weig
 **Dừng**: **Shift+F5** (hoặc nút ■ đỏ trên thanh điều khiển). Chạy lại: **Ctrl+Shift+F5**. Quên dừng mà chạy
 lần nữa thì server báo *"Cổng 8080 đang bận"* ngay – dừng bản cũ trước.
 
-**Mật khẩu cho máy khác**: lần đầu tự tạo 6 số, lưu `data/password.txt` (không commit), lần sau dùng lại. Đổi: sửa
-file đó, hoặc chạy `--password <mk>`, hoặc thêm `password: "..."` vào `server:` trong config.
+**Mật khẩu cho máy khác** – hai quyền, tự tạo lần đầu, lưu trong `data/` (không commit), lần sau dùng lại:
+
+| Quyền | Mật khẩu | Được làm |
+|---|---|---|
+| Người xem | 6 số, `data/password.txt` | Xem video, cảnh báo, ảnh, tải CSV. Không thấy cột Cài đặt, nút Vẽ vùng cấm, đổi nguồn, dọn danh sách (server cũng chặn: 403) |
+| Quản trị | 10 ký tự, `data/admin_password.txt` | Như trên + đổi cài đặt, vẽ vùng cấm, đổi nguồn, dọn danh sách |
+
+Đưa hội đồng mật khẩu **người xem**. Laptop chạy server luôn là quản trị, không bị hỏi. Đổi mật khẩu: sửa file, hoặc
+`--password` / `--admin-password`, hoặc `password:` / `admin_password:` trong `server:` của config.
+
+**Xem từ xa bằng Tailscale** (không mở cổng router, điện thoại dùng 4G ở đâu cũng xem được, kết nối mã hoá):
+1. Cài Tailscale trên laptop (tailscale.com/download) và trên điện thoại (App Store / CH Play), đăng nhập **cùng
+   một tài khoản** (Google / Microsoft…).
+2. F5 → chọn *Cả máy khác*. Terminal in thêm dòng `http://100.x.y.z:8080  (Tailscale…)`.
+3. Điện thoại bật Tailscale (Connected) → mở địa chỉ đó (hoặc `http://<tên-laptop>:8080`), nhập mật khẩu.
+4. Không vào được thì cho phép cổng 8080 trên card Tailscale (PowerShell *Run as Administrator*, một lần):
+   `New-NetFirewallRule -DisplayName "Safety monitor Tailscale" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -InterfaceAlias Tailscale`.
+
+Chỉ máy đăng nhập tài khoản Tailscale của bạn mới thấy laptop; muốn cho người khác xem thì dùng tính năng *Share* của
+Tailscale (họ cũng cần cài app). **Không mở cổng (port forward) trên router**: dashboard chạy HTTP thường, mật khẩu
+không được mã hoá khi đi qua Internet.
 
 **Máy khác không vào được** (chọn "cả máy khác" mà điện thoại mở không lên): lần đầu Windows hỏi tường lửa thì
 chọn **Allow**. Không thấy hỏi thì mở PowerShell *Run as Administrator* chạy một lần:
@@ -161,6 +180,7 @@ Tài liệu tự sinh tại `/docs`.
 | `GET /api/status` | Người trong khung (box, PPE, cảnh báo), cảnh báo đang diễn ra, FPS, latency |
 | `GET /api/events?limit=50&type=ppe` | Sự kiện gần nhất (`type`: `ppe`, `zone`, `fall`; `session=true`: chỉ phiên hiện tại + sự kiện đang diễn ra) |
 | `POST /api/events/new-session` | Nút dọn danh sách (biểu tượng thùng rác): phiên mới, đếm lại từ 0; DB/CSV vẫn giữ đủ |
+| `GET /api/me` | Quyền của người đang xem: `admin` hoặc `viewer` (máy khác nhập mật khẩu người xem: chỉ được GET) |
 | `GET /api/events.csv` | Xuất toàn bộ sự kiện |
 | `GET /api/events/stream` | Server-Sent Events: `alarm_start`, `alarm_end`, `status` (mỗi 0,5 s) |
 | `GET /api/events/{id}/snapshot.jpg` | Ảnh lúc bắt đầu sự kiện |

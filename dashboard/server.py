@@ -219,44 +219,52 @@ class SettingsIn(BaseModel):
 LOCAL = ("127.0.0.1", "::1", "localhost")
 
 
-def get_password(cfg, arg, host):
-    """Mật khẩu cho máy khác: --password > server.password > data/password.txt (tự tạo 6 số lần đầu).
-    Chỉ cần khi mở cho máy khác (host không phải 127.0.0.1)."""
-    if host in LOCAL:
-        return None
-    pw = arg or cfg["server"].get("password")
+def get_password(cfg, arg, key, default_file, gen):
+    """Mật khẩu: tham số dòng lệnh > server.<key> trong config > file (tự tạo lần đầu, lần sau dùng lại)."""
+    pw = arg or cfg["server"].get(key)
     if pw:
         return str(pw)
-    f = resolve(cfg["server"].get("password_file", "data/password.txt"))
+    f = resolve(cfg["server"].get(key + "_file", default_file))
     if f.exists() and f.read_text(encoding="utf-8").strip():
         return f.read_text(encoding="utf-8").strip()
     f.parent.mkdir(parents=True, exist_ok=True)
-    pw = f"{secrets.randbelow(10**6):06d}"
+    pw = gen()
     f.write_text(pw + "\n", encoding="utf-8")
     return pw
 
 
-def make_app(w: Worker, password=None):
+def make_app(w: Worker, passwords=None):
+    """passwords: {"viewer": "...", "admin": "..."} khi mở cho máy khác; None = chỉ máy này (luôn quyền quản trị)."""
     app = FastAPI(title="Safety monitor")
 
-    if password:
-        @app.middleware("http")
-        async def auth(request: Request, call_next):
-            """Máy khác phải nhập mật khẩu (HTTP Basic: trình duyệt tự hỏi, tên đăng nhập gõ gì cũng được).
-            Truy cập từ chính máy chạy server (127.0.0.1) không hỏi."""
-            if request.client and request.client.host in LOCAL:
+    @app.middleware("http")
+    async def auth(request: Request, call_next):
+        """Máy khác phải nhập mật khẩu (HTTP Basic: trình duyệt tự hỏi, tên đăng nhập gõ gì cũng được).
+        Mật khẩu người xem: chỉ xem (GET); mật khẩu quản trị: đổi được cài đặt, vùng cấm, nguồn.
+        Chính máy chạy server (127.0.0.1) luôn là quản trị, không hỏi."""
+        request.state.role = "admin"
+        if not passwords or (request.client and request.client.host in LOCAL):
+            return await call_next(request)
+        h = request.headers.get("authorization", "")
+        if h.lower().startswith("basic "):
+            try:
+                given = base64.b64decode(h[6:]).decode("utf-8").partition(":")[2].encode()
+            except ValueError:
+                given = b""
+            role = next((r for r, pw in passwords.items() if secrets.compare_digest(given, pw.encode())), None)
+            if role:
+                request.state.role = role
+                if role == "viewer" and request.method not in ("GET", "HEAD", "OPTIONS"):
+                    return Response("Chỉ quyền xem: cần mật khẩu quản trị", status_code=403)
                 return await call_next(request)
-            h = request.headers.get("authorization", "")
-            if h.lower().startswith("basic "):
-                try:
-                    given = base64.b64decode(h[6:]).decode("utf-8").partition(":")[2]
-                except ValueError:
-                    given = ""
-                if secrets.compare_digest(given.encode(), password.encode()):
-                    return await call_next(request)
-                await asyncio.sleep(1)      # sai mật khẩu: chậm lại, khó dò
-            return Response("Cần mật khẩu", status_code=401,
-                            headers={"WWW-Authenticate": 'Basic realm="Safety monitor", charset="UTF-8"'})
+            await asyncio.sleep(1)      # sai mật khẩu: chậm lại, khó dò
+        return Response("Cần mật khẩu", status_code=401,
+                        headers={"WWW-Authenticate": 'Basic realm="Safety monitor", charset="UTF-8"'})
+
+    @app.get("/api/me")
+    def me(request: Request):
+        """Quyền của người đang xem: admin | viewer (giao diện ẩn nút sửa khi là viewer)."""
+        return {"role": request.state.role}
 
     @app.get("/", include_in_schema=False)
     def index():
@@ -409,6 +417,11 @@ def check_port(host, port):
                              f"VS Code / đóng terminal cũ), hoặc chạy với --port {port + 10}.")
 
 
+def is_tailscale(ip):
+    a, b = (int(x) for x in ip.split(".")[:2])
+    return a == 100 and 64 <= b < 128
+
+
 def lan_ips():
     """Mọi IPv4 của máy trong mạng LAN (Wi-Fi, dây, hotspot 192.168.137.x), card mạng chính đứng đầu."""
     ips = []
@@ -433,7 +446,8 @@ def main():
     ap.add_argument("--ppe", help="file model PPE (.pt / .onnx), ghi đè ppe.weights")
     ap.add_argument("--webhook", help="URL nhận POST JSON mỗi khi bắt đầu / kết thúc sự kiện")
     ap.add_argument("--host", help="127.0.0.1 = chỉ máy này; 0.0.0.0 = cả máy khác cùng mạng (cần mật khẩu)")
-    ap.add_argument("--password", help="mật khẩu cho máy khác (mặc định: data/password.txt, tự tạo 6 số)")
+    ap.add_argument("--password", help="mật khẩu người xem từ máy khác (mặc định data/password.txt, tự tạo 6 số)")
+    ap.add_argument("--admin-password", help="mật khẩu quản trị từ máy khác (mặc định data/admin_password.txt, tự tạo 10 ký tự)")
     ap.add_argument("--port", type=int)
     args = ap.parse_args()
 
@@ -454,19 +468,28 @@ def main():
         cfg["ppe"]["weights"] = args.ppe
     host, port = args.host or cfg["server"]["host"], args.port or cfg["server"]["port"]
     check_port(host, port)          # trước khi nạp model: báo ngay nếu dashboard cũ còn chạy
-    password = get_password(cfg, args.password, host)
+    passwords = None if host in LOCAL else {
+        "viewer": get_password(cfg, args.password, "password", "data/password.txt",
+                               lambda: f"{secrets.randbelow(10**6):06d}"),
+        "admin": get_password(cfg, args.admin_password, "admin_password", "data/admin_password.txt",
+                              lambda: "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10)))}
+    if passwords and passwords["viewer"] == passwords["admin"]:
+        raise SystemExit("Mật khẩu người xem và quản trị phải khác nhau (data/password.txt, data/admin_password.txt).")
     w = Worker(cfg, resolve_source(args.source or cfg["source"]), args.webhook)
     w.settings_file = settings_file
     w.start()
     print(f"Dashboard: http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}  (API: /docs, repo: {ROOT})")
     if host == "0.0.0.0":
         for ip in lan_ips():
-            note = "  (hotspot của máy này)" if ip.startswith("192.168.137.") else ""
+            note = ("  (hotspot của máy này)" if ip.startswith("192.168.137.") else
+                    "  (Tailscale: mở được từ mọi nơi trên máy đã đăng nhập Tailscale)" if is_tailscale(ip) else "")
             print(f"Máy khác cùng Wi-Fi/LAN mở: http://{ip}:{port}{note}")
         print("  Không vào được: xem README mục Chạy -> tường lửa. Bật hotspot sau khi chạy: dùng http://192.168.137.1:" + str(port))
-        print(f"  Mật khẩu: {password}   (tên đăng nhập gõ gì cũng được; đổi: sửa data/password.txt hoặc --password)")
+        print(f"  Mật khẩu người xem: {passwords['viewer']}   (chỉ xem video + cảnh báo; data/password.txt)")
+        print(f"  Mật khẩu quản trị:  {passwords['admin']}   (đổi cài đặt, vùng cấm, nguồn; data/admin_password.txt)")
+        print("  Tên đăng nhập gõ gì cũng được. Máy này (127.0.0.1) không bị hỏi.")
     print("Dừng: Shift+F5 trong VS Code, hoặc Ctrl+C ở terminal.")
-    uvicorn.run(make_app(w, password), host=host, port=port, log_level="warning")
+    uvicorn.run(make_app(w, passwords), host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":

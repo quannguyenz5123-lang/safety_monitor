@@ -140,6 +140,11 @@
   .zchip b { font-weight:700; }
   .edit-only { display:none !important; } .editing .edit-only { display:inline-flex !important; }
   .editing .view-only { display:none !important; }
+  [hidden] { display:none !important; }
+  /* quyền xem (mật khẩu người xem từ máy khác): ẩn mọi thứ sửa được */
+  .viewer .adm { display:none !important; } #role { white-space:nowrap; background:var(--muted); color:var(--mute); }
+  .viewer main { grid-template-columns:minmax(0,1fr) 360px; }
+  @media (max-width:1000px) { .viewer main { grid-template-columns:1fr; } }
   .help { display:flex; gap:12px; flex-wrap:wrap; padding:0 14px 12px; color:var(--mute); font-size:12px; }
   kbd { font:11px/1 var(--mono); padding:3px 6px; border-radius:4px; background:var(--muted);
         border:1px solid var(--line2); color:var(--text); }
@@ -226,6 +231,7 @@
   <div class="state clear" id="state" role="status" aria-live="polite"><svg class="i"><use href="#i-check" id="state-ic"/></svg>
     <span id="state-t">AN TOÀN</span><small id="state-s"></small></div>
   <span class="sp"></span>
+  <span class="badge" id="role" hidden data-i18n="view_only">Chỉ xem</span>
   <div class="meta"><span class="dot" id="conn"></span><span id="conn-t">…</span>
     <span>·</span><span class="clock num" id="clock"></span></div>
   <button class="btn" id="sound" data-i18n-title="sound_tip"><svg class="i"><use href="#i-mute" id="snd-ic"/></svg><span data-i18n="sound">Âm thanh</span></button>
@@ -237,7 +243,7 @@
 
 <main>
   <!-- ======================= cột cài đặt ======================= -->
-  <aside class="card side">
+  <aside class="card side adm">
     <div class="card-h"><h2 data-i18n="settings">Cài đặt</h2></div>
     <div class="sec">
       <div class="sec-t" data-i18n="checks">Kiểm tra</div>
@@ -301,7 +307,7 @@
       <div class="tools">
         <span id="zchips" class="view-only" style="display:inline-flex;gap:8px;flex-wrap:wrap"></span>
         <span class="sp"></span>
-        <button class="btn view-only" id="edit"><svg class="i"><use href="#i-pen"/></svg><span data-i18n="draw_zones">Vẽ vùng cấm</span></button>
+        <button class="btn view-only adm" id="edit"><svg class="i"><use href="#i-pen"/></svg><span data-i18n="draw_zones">Vẽ vùng cấm</span></button>
         <button class="btn edit-only" id="undo" data-i18n="undo">Hoàn tác</button>
         <button class="btn edit-only" id="clear" data-i18n="clear_all">Xoá hết</button>
         <button class="btn edit-only" id="cancel" data-i18n="cancel">Huỷ</button>
@@ -331,7 +337,7 @@
         <button data-f="ppe" role="tab">PPE</button><button data-f="zone" role="tab" data-i18n="tab_zone">Vùng cấm</button>
         <button data-f="fall" role="tab" data-i18n="tab_fall">Té ngã</button>
         <button data-f="vehicle" role="tab" data-i18n="tab_vehicle">Phương tiện</button></div>
-      <button class="btn ghost ibtn" id="evclear" data-i18n-title="clear_tip" aria-label="Dọn danh sách"><svg class="i"><use href="#i-sweep"/></svg></button>
+      <button class="btn ghost ibtn adm" id="evclear" data-i18n-title="clear_tip" aria-label="Dọn danh sách"><svg class="i"><use href="#i-sweep"/></svg></button>
     </div>
     <ul id="events"></ul>
     <div class="empty" id="empty"><svg class="i"><use href="#i-check"/></svg><div id="empty-t"></div></div>
@@ -352,7 +358,7 @@ const I18N = {
   vi: {
     brand: "Giám sát an toàn", brand_sub: "PPE · vùng cấm · té ngã · phương tiện",
     clear: "AN TOÀN", alert: "CẢNH BÁO", connecting: "Đang kết nối…", live_conn: "Trực tiếp", lost: "Mất kết nối, đang thử lại…",
-    sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)", clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
+    sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)", view_only: "Chỉ xem", clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
     settings: "Cài đặt", checks: "Kiểm tra", chk_zone: "Vùng cấm", always_on: "luôn bật", chk_ppe: "Thiếu PPE",
     needs_pose: "cần pose", chk_fall: "Té ngã", beta: "bản thử", chk_veh: "Gần phương tiện",
     ppe_model: "Mô hình PPE", required: "Mục PPE bắt buộc", thresholds: "Ngưỡng", thr_ppe: "Conf box PPE",
@@ -376,7 +382,7 @@ const I18N = {
     ppe_s: { no_helmet: "không mũ", no_hi_vis: "không áo PQ", no_glove: "tay trần", no_shoe: "chân hở" },
     zone_t: z => `Vào vùng cấm ${z}`, zone_s: z => `trong ${z}`, fall_t: "Phát hiện té ngã", fall_s: "té ngã",
     veh_t: v => `Ở gần ${v}`, veh_s: v => `gần ${v}`, fall_tag: "TÉ NGÃ", veh_tag: "XE",
-    zfree: "trống", zin: n => `có ${n} người`, no_zone: "Chưa có vùng — bấm <b>Vẽ vùng cấm</b> để vẽ",
+    zfree: "trống", zin: n => `có ${n} người`, no_zone: "Chưa có vùng — bấm <b>Vẽ vùng cấm</b> để vẽ", no_zone_v: "Chưa có vùng cấm",
     on: "bật", off: "tắt", fall_w: "té ngã", veh_w: "phương tiện", no_zone_s: "chưa có vùng",
     dirty: "Chưa áp dụng", applying: "Đang áp dụng…", applied: "Đã áp dụng ✓", save_err: "Lưu vùng lỗi: ",
     map_l: "mAP50-95 ppe8 test", imgsz_l: "imgsz suy luận", na_class: "Model không có lớp này",
@@ -391,7 +397,7 @@ const I18N = {
   en: {
     brand: "Safety Monitor", brand_sub: "PPE · zones · falls · vehicles",
     clear: "ALL CLEAR", alert: "ALERT", connecting: "Connecting…", live_conn: "Live", lost: "Disconnected, retrying…",
-    sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)", clear_tip: "Clear list: hide finished alerts, restart the count (CSV keeps everything)",
+    sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)", view_only: "View only", clear_tip: "Clear list: hide finished alerts, restart the count (CSV keeps everything)",
     settings: "Settings", checks: "Checks", chk_zone: "Restricted zone", always_on: "always on", chk_ppe: "Missing PPE",
     needs_pose: "needs pose", chk_fall: "Fall", beta: "beta", chk_veh: "Near vehicle",
     ppe_model: "PPE model", required: "Required PPE", thresholds: "Thresholds", thr_ppe: "PPE box conf",
@@ -415,7 +421,7 @@ const I18N = {
     ppe_s: { no_helmet: "no helmet", no_hi_vis: "no hi-vis", no_glove: "bare hand", no_shoe: "open shoes" },
     zone_t: z => `Entered zone ${z}`, zone_s: z => `in ${z}`, fall_t: "Fall detected", fall_s: "fall",
     veh_t: v => `Near ${v}`, veh_s: v => `near ${v}`, fall_tag: "FALL", veh_tag: "VEH",
-    zfree: "clear", zin: n => `${n} inside`, no_zone: "No zone yet — click <b>Draw zones</b>",
+    zfree: "clear", zin: n => `${n} inside`, no_zone: "No zone yet — click <b>Draw zones</b>", no_zone_v: "No zone yet",
     on: "on", off: "off", fall_w: "fall", veh_w: "vehicle", no_zone_s: "no zone",
     dirty: "Not applied", applying: "Applying…", applied: "Applied ✓", save_err: "Save failed: ",
     map_l: "mAP50-95 ppe8 test", imgsz_l: "inference imgsz", na_class: "Model has no such class",
@@ -552,7 +558,7 @@ function renderStatus(s) {
         const k = per["Z" + (i + 1)] || 0;
         return `<span class="zchip ${k ? "hot" : ""}"><b>Z${i + 1}</b>${k ? T("zin")(k) : T("zfree")}</span>`;
       }).join("")
-    : `<span class="src" style="font-family:inherit">${T("no_zone")}</span>`;
+    : `<span class="src" style="font-family:inherit">${T(document.body.classList.contains("viewer") ? "no_zone_v" : "no_zone")}</span>`;
 }
 
 let audio = null;
@@ -845,6 +851,10 @@ setLang(lang);
   show();
 })();
 loadSources();
+fetch("/api/me").then(r => r.json()).then(m => {   // mật khẩu người xem: ẩn cài đặt, vẽ vùng, đổi nguồn, dọn danh sách
+  if (m.role !== "viewer") return;
+  document.body.classList.add("viewer"); $("role").hidden = false; $("srcsel").disabled = true;
+}).catch(() => {});
 fetch("/api/events?limit=100&session=true").then(r => r.json()).then(l => l.reverse().forEach(e => renderEvent(e, false)));
 const es = new EventSource("/api/events/stream");
 es.onopen = () => { connState = "live_conn"; $("conn").className = "dot on"; $("conn-t").textContent = T(connState); };
