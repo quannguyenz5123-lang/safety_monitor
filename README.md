@@ -108,6 +108,15 @@ kiện đúng đủ `enter_s` giây với tỉ lệ frame đúng ≥ `ratio`, t�
 
 Cột **Cài đặt** bên trái (giao diện tiếng Việt, cùng tông màu với app Gradio của `ppe_detect`):
 - Nút **VI / EN** góc phải trên để đổi ngôn ngữ giao diện (nhớ lựa chọn trong trình duyệt).
+- Ô **Video** dưới khung camera: đổi nguồn ngay khi đang chạy (file trong `sources.dirs` của config, mặc định
+  `data/clips`; *Webcam (0)*; *Nhập đường dẫn / rtsp…*). Đổi nguồn: sự kiện đang mở kết thúc, ID người đếm lại,
+  vùng cấm của cảnh cũ bị bỏ (vẽ lại cho cảnh mới). API: `GET /api/sources`, `PUT /api/source {"source": ...}`.
+- **Phóng to** trong khung video: lăn chuột (phóng quanh con trỏ, tối đa 8×), kéo để di chuyển, nhấp đúp hoặc nút
+  **1×** để về khung đầy đủ; nút − / + ở góc dưới. Chỉ phóng phần hiển thị, model vẫn chạy trên frame đầy đủ.
+- Khung video chỉ vẽ box PPE (tên lớp + conf) và nhãn đỏ `#ID <vi phạm>` cạnh box vi phạm; box người + khung
+  xương ẩn (pose vẫn chạy ngầm để gán PPE cho từng người; `SHOW_PERSON = True` trong `monitor/draw.py` để hiện).
+- **Ảnh sự kiện** (cột Cảnh báo, bấm để phóng): cắt quanh người vi phạm trên frame sạch, chỉ vẽ người đó (box đỏ,
+  `#ID IN Z1` / `#ID NO_HI_VIS`), box PPE của người đó và vùng cấm → biết ai vào vùng / thiếu PPE.
 - **Kiểm tra**: bật/tắt *Thiếu PPE*, *Té ngã*, *Gần phương tiện* (vùng cấm luôn bật). Bật PPE hoặc té ngã thì pose tự bật.
 - **Mô hình PPE**: chọn file trong `models/` hoặc một run của `ppe_detect` (đọc từ `ppe.runs_dir`, xếp theo mAP50-95
   ppe8 test). Run train ở 960/1280 tự dùng đúng cỡ ảnh đó khi suy luận.

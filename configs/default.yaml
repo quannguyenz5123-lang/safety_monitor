@@ -2,6 +2,8 @@
 # Đường dẫn tương đối tính từ thư mục repo.
 
 source: "0"                      # 0 = webcam, đường dẫn video, rtsp://...
+sources:                          # video chọn được trên dashboard (ô Video dưới khung camera)
+  dirs: [data/clips]
 camera: {width: 1280, height: 720}   # chỉ áp dụng cho webcam
 
 # Bật/tắt từng phần. Phần đang làm dở để false; làm xong thì bật (README mục "Trạng thái").

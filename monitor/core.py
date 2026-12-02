@@ -9,12 +9,12 @@ import numpy as np
 from ultralytics import YOLO
 
 from .config import model_path, resolve
-from .draw import draw
+from .draw import LABEL, PPE_COLORS, _label, draw
 from .events import EventStore
 from .ppe import ITEMS, PPEDetector, assign, item_state
 from .rules import Debouncer, foot_point, is_lying
 from .vehicles import VehicleDetector, near_vehicle
-from .zones import zone_of
+from .zones import draw_zones, zone_of
 
 KINDS = ("ppe", "zone", "fall", "vehicle")
 
@@ -175,15 +175,43 @@ class Engine:
 
         hot = {int(d[1:]) - 1 for p in persons for kind, d in p["alerts"] if kind == "zone"}
         res = {"persons": persons, "ppe_dets": self._ppe_dets if ppe else [], "vehicles": vdets, "hot_zones": hot, "fps": self.fps}
+        clean = frame.copy() if started else None      # ảnh sự kiện vẽ trên frame sạch (chỉ người vi phạm)
         draw(frame, res, zones, self.kc)
-        res["started"], res["ended"] = self._record(frame, t, started, ended)
+        res["started"], res["ended"] = self._record(clean, t, started, ended, persons)
         return res
 
     # ------------------------------------------------------------------ sự kiện
-    def _record(self, frame, t, started, ended):
+    def _snapshot(self, frame, person, text):
+        """Ảnh sự kiện: frame sạch + vùng cấm + CHỈ người vi phạm (box đỏ, nhãn '#ID ...', box PPE của người đó),
+        cắt quanh người (16:9, đủ rộng để thấy vùng/bối cảnh) -> biết AI vào vùng / thiếu PPE."""
+        img = frame.copy()
+        H, W = img.shape[:2]
+        draw_zones(img, self.zones, ())
+        if person is None:
+            return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
+        for cls, conf, (a, b, c, d) in person.get("slots", {}).values():
+            col = PPE_COLORS.get(cls, (170, 170, 170))
+            cv2.rectangle(img, (int(a), int(b)), (int(c), int(d)), col, 2)
+            _label(img, f"{cls} {conf:.2f}", int(a), int(b), col, 0.45)
+        x1, y1, x2, y2 = map(int, person["box"])
+        cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 3)
+        _label(img, text, x1, min(y2 + 26, H - 1), (0, 0, 255), 0.7)   # dưới box: trên đầu là nhãn mũ
+        bw, bh = x2 - x1, y2 - y1
+        ch = max(1.6 * bh, 3.2 * bw * 9 / 16, 300)
+        cw = min(ch * 16 / 9, W)
+        ch = min(cw * 9 / 16, H)
+        cx = min(max((x1 + x2) / 2 - cw / 2, 0), W - cw)
+        cy = min(max((y1 + y2) / 2 - ch / 2 - 0.1 * ch, 0), H - ch)
+        crop = img[int(cy):int(cy + ch), int(cx):int(cx + cw)]
+        if crop.shape[1] < 640:
+            crop = cv2.resize(crop, (640, int(640 * crop.shape[0] / crop.shape[1])), interpolation=cv2.INTER_LINEAR)
+        return cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
+
+    def _record(self, frame, t, started, ended, persons=()):
         new, closed = [], []
-        jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes() if started else None
+        by_id = {p["id"]: p for p in persons}
         for kind, (tid, detail) in started:
+            jpg = self._snapshot(frame, by_id.get(tid), f"#{tid} {LABEL[kind](detail)}") if frame is not None else None
             ev = self.store.start(kind, detail, tid, self.source, t, jpg) if self.store else \
                 {"id": None, "type": kind, "detail": detail, "track_id": tid, "start_s": round(t, 2)}
             self.open[(kind, (tid, detail))] = ev["id"]
@@ -196,6 +224,18 @@ class Engine:
             closed.append(ev)
             print(f"[{t:7.1f}s] KET THUC {kind:4s} #{key[0]} {key[1]} ({t2 - t1:.1f}s)")
         return new, closed
+
+    def reset_source(self, frame_size, source):
+        """Đổi video: khung mới, tracker mới (ID đếm lại), bỏ box cũ. Vùng cấm của cảnh cũ không còn đúng -> xoá
+        (chỉ trong bộ nhớ; vẽ lại trên dashboard sẽ lưu đè data/zones.json)."""
+        self.w, self.h = frame_size
+        self.source = source
+        self.zones = []
+        self.seen_ids = set()
+        self._ppe_dets, self._veh_dets = [], []
+        pred = getattr(self.pose, "predictor", None)
+        for tr in getattr(pred, "trackers", None) or []:
+            tr.reset()
 
     def close_all(self, t):
         ended = [(kind, k, t1, t2) for kind in KINDS for k, t1, t2 in self.deb[kind].close_all()]

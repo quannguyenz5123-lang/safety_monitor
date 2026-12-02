@@ -96,8 +96,18 @@
   .note { font-size:12px; color:var(--mute); line-height:1.5; }
 
   /* ---------- video */
-  .stage { position:relative; line-height:0; background:#000; }
-  .stage img { width:100%; height:auto; display:block; }
+  .stage { position:relative; line-height:0; background:#000; overflow:hidden; }
+  .zw { position:relative; transform-origin:0 0; will-change:transform; }
+  .stage.zoomed { cursor:grab; } .stage.panning { cursor:grabbing; }
+  .zctl { position:absolute; right:10px; bottom:10px; display:flex; gap:4px; line-height:1; align-items:center; }
+  .zctl button { background:rgba(15,23,42,.8); color:#E2E8F0; border:1px solid var(--line2); border-radius:6px;
+                 min-width:30px; height:28px; font-size:15px; font-weight:600; cursor:pointer; }
+  .zctl button:hover { background:var(--muted); }
+  .zctl span { background:rgba(15,23,42,.8); color:#CBD5E1; font:12px var(--mono); padding:7px 8px; border-radius:6px; }
+  .editing .zctl { display:none; }
+  .srcpick { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--mute); min-width:0; flex:1 1 280px; }
+  .srcpick select { max-width:420px; }
+  .stage img { width:100%; height:auto; display:block; user-select:none; -webkit-user-drag:none; }
   .stage canvas { position:absolute; inset:0; width:100%; height:100%; display:none; cursor:crosshair; }
   .editing .stage canvas { display:block; }
   .editing .stage { outline:2px solid var(--amber); outline-offset:-2px; }
@@ -248,10 +258,18 @@
         <span class="badge edit edit-only" data-i18n="editing">ĐANG VẼ VÙNG · TẠM DỪNG</span>
         <span class="src" id="src"></span>
       </div>
-      <div class="stage">
-        <img id="video" src="/video" alt="camera">
-        <canvas id="cv"></canvas>
+      <div class="stage" id="stage">
+        <div class="zw" id="zw">
+          <img id="video" src="/video" alt="camera" draggable="false">
+          <canvas id="cv"></canvas>
+        </div>
         <span class="chip-ov num view-only" id="perf">– FPS</span>
+        <div class="zctl" data-i18n-title="zoom_help"><button id="zout" aria-label="zoom out">−</button>
+          <span id="zlvl">1.0×</span><button id="zin" aria-label="zoom in">+</button><button id="z1">1×</button></div>
+      </div>
+      <div class="tools">
+        <label class="srcpick view-only"><span data-i18n="src_label">Video</span>
+          <select id="srcsel" data-i18n-aria="src_label"></select></label>
       </div>
       <div class="tools">
         <span id="zchips" class="view-only" style="display:inline-flex;gap:8px;flex-wrap:wrap"></span>
@@ -314,6 +332,7 @@ const I18N = {
     apply_note: "Đổi mô hình mất vài giây; ID người bắt đầu lại khi bật/tắt pose. Cài đặt được lưu, lần sau mở lại vẫn giữ.",
     legend: "Chú thích màu",
     legend_note: 'Box người: <b style="color:#86EFAC">xanh</b> bình thường · <b style="color:var(--amber)">cam</b> đang xét · <b style="color:#FCA5A5">đỏ</b> đang cảnh báo. Box PPE viền dày = đã gắn cho người đó. Box <b style="color:#c084fc">tím</b> = phương tiện.',
+    src_label: "Video", src_other: "Nhập đường dẫn / rtsp…", webcam: "Webcam (0)", src_prompt: "Đường dẫn video, 0 (webcam) hoặc rtsp://…", src_switching: "Đang đổi video…", src_err: "Không đổi được: ", zoom_help: "Lăn chuột trên video: phóng to · kéo: di chuyển · nhấp đúp: về 1×",
     live: "TRỰC TIẾP", editing: "ĐANG VẼ VÙNG · TẠM DỪNG", draw_zones: "Vẽ vùng cấm", undo: "Hoàn tác", clear_all: "Xoá hết",
     cancel: "Huỷ", save_zones: "Lưu vùng",
     zone_help: "<span><kbd>Click</kbd> thêm điểm</span><span><kbd>Click điểm đầu</kbd> đóng vùng</span><span><kbd>Kéo</kbd> di chuyển điểm</span><span><kbd>Click cạnh</kbd> chèn điểm</span><span><kbd>Chuột phải</kbd> xoá điểm / vùng</span><span><kbd>Z</kbd> hoàn tác</span><span><kbd>Enter</kbd> lưu</span><span><kbd>Esc</kbd> huỷ</span>",
@@ -352,6 +371,7 @@ const I18N = {
     apply_note: "Switching models takes a few seconds; person IDs restart when pose is toggled. Settings are saved for next time.",
     legend: "Color legend",
     legend_note: 'Person box: <b style="color:#86EFAC">green</b> normal · <b style="color:var(--amber)">orange</b> pending · <b style="color:#FCA5A5">red</b> alerting. Thick PPE box = assigned to that person. <b style="color:#c084fc">Purple</b> box = vehicle.',
+    src_label: "Video", src_other: "Enter path / rtsp…", webcam: "Webcam (0)", src_prompt: "Video path, 0 (webcam) or rtsp://…", src_switching: "Switching video…", src_err: "Could not switch: ", zoom_help: "Scroll on video: zoom · drag: pan · double-click: reset to 1×",
     live: "LIVE", editing: "EDITING ZONES · PAUSED", draw_zones: "Draw zones", undo: "Undo", clear_all: "Clear all",
     cancel: "Cancel", save_zones: "Save zones",
     zone_help: "<span><kbd>Click</kbd> add point</span><span><kbd>Click 1st point</kbd> close zone</span><span><kbd>Drag</kbd> move point</span><span><kbd>Click edge</kbd> insert point</span><span><kbd>Right-click</kbd> delete point / zone</span><span><kbd>Z</kbd> undo</span><span><kbd>Enter</kbd> save</span><span><kbd>Esc</kbd> cancel</span>",
@@ -688,6 +708,7 @@ async function startEdit() {
   const z = await (await fetch("/api/zones")).json();
   zones = z.zones; backup = JSON.parse(JSON.stringify(zones)); curPoly = [];
   img.src = "/frame.jpg?" + Date.now();          // vẽ trên 1 frame sạch (không box)
+  zReset();                                      // vẽ vùng ở 1× (toạ độ canvas = toạ độ ảnh)
   editing = true; $("vpanel").classList.add("editing"); resize();
 }
 function stopEdit() {
@@ -713,8 +734,69 @@ addEventListener("keydown", e => {
   else if (e.key === "z" || e.key === "Backspace") { e.preventDefault(); undo(); }
 });
 
+// ---------------------------------------------------------------- phóng to / kéo trong khung video (chỉ hiển thị)
+const stage = $("stage"), zw = $("zw");
+let zs = 1, zx = 0, zy = 0, pan = null;
+function zApply() {
+  const r = stage.getBoundingClientRect();
+  zs = Math.min(Math.max(zs, 1), 8);
+  zx = Math.min(0, Math.max(r.width * (1 - zs), zx)); zy = Math.min(0, Math.max(r.height * (1 - zs), zy));
+  zw.style.transform = zs > 1 ? `translate(${zx}px, ${zy}px) scale(${zs})` : "";
+  stage.classList.toggle("zoomed", zs > 1); $("zlvl").textContent = zs.toFixed(1) + "×";
+}
+function zoomAt(cx, cy, f) {
+  const ns = Math.min(Math.max(zs * f, 1), 8);
+  zx = cx - (cx - zx) * ns / zs; zy = cy - (cy - zy) * ns / zs; zs = ns; zApply();
+}
+function zReset() { zs = 1; zx = zy = 0; zApply(); }
+const zCenter = f => { const r = stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, f); };
+stage.addEventListener("wheel", e => {
+  if (editing) return;
+  e.preventDefault();
+  const r = stage.getBoundingClientRect();
+  zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.25 : 0.8);
+}, { passive: false });
+stage.addEventListener("mousedown", e => {
+  if (editing || zs <= 1 || e.button !== 0 || e.target.closest(".zctl")) return;
+  pan = [e.clientX - zx, e.clientY - zy]; stage.classList.add("panning"); e.preventDefault();
+});
+addEventListener("mousemove", e => { if (pan) { zx = e.clientX - pan[0]; zy = e.clientY - pan[1]; zApply(); } });
+addEventListener("mouseup", () => { pan = null; stage.classList.remove("panning"); });
+stage.addEventListener("dblclick", e => { if (!editing && !e.target.closest(".zctl")) zReset(); });
+$("zin").onclick = () => zCenter(1.5); $("zout").onclick = () => zCenter(1 / 1.5); $("z1").onclick = zReset;
+addEventListener("resize", zApply);
+
+// ---------------------------------------------------------------- đổi video
+let srcCur = "";
+async function loadSources() {
+  const d = await (await fetch("/api/sources")).json();
+  srcCur = d.current;
+  const groups = {};
+  d.files.forEach(f => (groups[f.dir] = groups[f.dir] || []).push(f));
+  const known = d.files.some(f => f.path === d.current);
+  $("srcsel").innerHTML =
+    (known ? "" : `<option value="${esc(d.current)}">${esc(d.current.split(/[\\/]/).pop())}</option>`)
+    + Object.entries(groups).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(f =>
+        `<option value="${esc(f.path)}">${esc(f.name)}</option>`).join("")}</optgroup>`).join("")
+    + `<option value="0">${T("webcam")}</option><option value="__other">${T("src_other")}</option>`;
+  $("srcsel").value = d.current;
+}
+$("srcsel").onchange = async () => {
+  let v = $("srcsel").value;
+  if (v === "__other") { v = prompt(T("src_prompt"), ""); if (!v) { $("srcsel").value = srcCur; return; } }
+  $("srcsel").disabled = true; $("src").textContent = T("src_switching");
+  try {
+    const r = await fetch("/api/source", { method: "PUT", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify({ source: v }) });
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    zReset(); img.src = "/video?" + Date.now();
+  } catch (err) { alert(T("src_err") + (err.message || err)); }
+  finally { $("srcsel").disabled = false; loadSources(); }
+};
+
 // ---------------------------------------------------------------- khởi động
 setLang(lang);
+loadSources();
 fetch("/api/events?limit=100").then(r => r.json()).then(l => l.reverse().forEach(e => renderEvent(e, false)));
 const es = new EventSource("/api/events/stream");
 es.onopen = () => { connState = "live_conn"; $("conn").className = "dot on"; $("conn-t").textContent = T(connState); };

@@ -15,6 +15,8 @@ API (JSON, tài liệu tự sinh: /docs):
   GET  /api/models                    model PPE chọn được (models/*.pt + run trong ppe.runs_dir, kèm mAP ppe8 test)
   GET  /api/settings | PUT ...        bật/tắt PPE / té ngã, model PPE, ngưỡng, mục PPE bắt buộc (đổi ngay khi đang chạy;
                                       lưu data/settings.json, dùng lại lần sau nếu chạy không có --config / --ppe)
+  GET  /api/sources | PUT /api/source video chọn được (sources.dirs trong config) / đổi nguồn khi đang chạy:
+                                      {"source": "<đường dẫn | 0 | rtsp://...>"}; sự kiện cũ kết thúc, ID và vùng cấm làm lại
   GET  /video (MJPEG đã vẽ)           GET /frame.jpg (frame gốc, nền để vẽ vùng)
 """
 import argparse
@@ -51,20 +53,12 @@ class Worker(threading.Thread):
     def __init__(self, cfg, source, webhook=None):
         super().__init__(daemon=True)
         self.cfg = cfg
-        self.source, self.webhook = source, webhook
-        self.is_webcam = source.isdigit()
-        self.live = self.is_webcam or "://" in source      # webcam / rtsp: không lặp, không ghim tốc độ
-        self.cap = cv2.VideoCapture(int(source) if self.is_webcam else source)
-        if self.is_webcam:
-            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, cfg["camera"]["width"])
-            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg["camera"]["height"])
-        ok, frame = self.cap.read()
-        if not ok:
+        self.webhook = webhook
+        opened = self.open_source(source)
+        if opened is None:
             raise SystemExit(f"Không mở được nguồn video: {source}")
-        self.h, self.w = frame.shape[:2]
-        fps = self.cap.get(cv2.CAP_PROP_FPS)
-        self.src_fps = fps if fps and 1 <= fps <= 120 else 30.0
-        self.first = frame
+        self.pending, self.switched = None, threading.Event()
+        self._use(*opened)
         self.zone_file = resolve(cfg["data"]["zones"])
         self.store = EventStore(resolve(cfg["data"]["db"]), resolve(cfg["data"]["snapshots"]))
         self.eng = Engine(cfg, (self.w, self.h), load_zones(self.zone_file, (self.w, self.h)), self.store, source)
@@ -73,6 +67,49 @@ class Worker(threading.Thread):
         self.frame_id = 0
         self.status = {}
         self.subs = set()                                   # queue.Queue của từng client SSE
+
+    # ------------------------------------------------------------ nguồn video (đổi được khi đang chạy)
+    def open_source(self, source):
+        """-> (cap, frame đầu, source) hoặc None nếu không mở / không đọc được."""
+        source = str(source)
+        cam = source.isdigit()
+        cap = cv2.VideoCapture(int(source) if cam else source)
+        if cam:
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.cfg["camera"]["width"])
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.cfg["camera"]["height"])
+        ok, frame = cap.read()
+        if not ok:
+            cap.release()
+            return None
+        return cap, frame, source
+
+    def _use(self, cap, frame, source):
+        self.cap, self.first, self.source = cap, frame, source
+        self.is_webcam = source.isdigit()
+        self.live = self.is_webcam or "://" in source      # webcam / rtsp: không lặp, không ghim tốc độ
+        self.h, self.w = frame.shape[:2]
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        self.src_fps = fps if fps and 1 <= fps <= 120 else 30.0
+
+    def request_switch(self, source, timeout=10):
+        """Gọi từ thread API: mở nguồn mới (lỗi -> False), thread xử lý đổi ở đầu vòng lặp kế tiếp."""
+        opened = self.open_source(source)
+        if opened is None:
+            return False
+        self.switched.clear()
+        self.pending = opened
+        self.switched.wait(timeout)
+        return True
+
+    def _apply_switch(self, t_last):
+        old = self.cap
+        self._use(*self.pending)
+        self.pending = None
+        old.release()
+        for ev in self.eng.close_all(t_last):              # sự kiện của video cũ -> kết thúc
+            self.publish("alarm_end", api_event(ev))
+        self.eng.reset_source((self.w, self.h), self.source)
+        self.switched.set()
 
     def publish(self, kind, data):
         for q in list(self.subs):
@@ -92,8 +129,11 @@ class Worker(threading.Thread):
             print("[webhook] lỗi:", e)
 
     def run(self):
-        frame, idx, t_start = self.first, 0, time.time()
+        frame, idx, t_start, t = self.first, 0, time.time(), 0.0
         while True:
+            if self.pending is not None:                    # đổi video từ dashboard
+                self._apply_switch(t)
+                frame, idx, t_start = self.first, 0, time.time()
             if frame is None:
                 ok, frame = self.cap.read()
                 if not ok:
@@ -151,6 +191,13 @@ def model_label(w):
 def hex_color(bgr):
     b, g, r = bgr
     return f"#{r:02x}{g:02x}{b:02x}"
+
+
+VIDEO_EXT = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
+
+
+class SourceIn(BaseModel):
+    source: str                                # đường dẫn video, "0" (webcam) hoặc rtsp://...
 
 
 class ZonesIn(BaseModel):
@@ -237,6 +284,24 @@ def make_app(w: Worker):
         if not p or not p.exists():
             raise HTTPException(404, "không có ảnh")
         return FileResponse(p, media_type="image/jpeg")
+
+    @app.get("/api/sources")
+    def sources():
+        """Video chọn được: file trong sources.dirs của config (mặc định data/clips) + nguồn đang chạy."""
+        files = []
+        for d in w.cfg.get("sources", {}).get("dirs", ["data/clips"]):
+            p = resolve(d)
+            if p.is_dir():
+                files += [{"path": str(f), "name": f.name, "dir": p.name}
+                          for f in sorted(p.iterdir()) if f.suffix.lower() in VIDEO_EXT]
+        return {"current": w.source, "files": files}
+
+    @app.put("/api/source")
+    def put_source(body: SourceIn):
+        src = resolve_source(body.source.strip().strip('"'))
+        if not w.request_switch(src):
+            raise HTTPException(422, f"Không mở được nguồn: {src}")
+        return {"current": w.source, "frame_size": [w.w, w.h]}
 
     @app.get("/api/models")
     def models():
