@@ -178,8 +178,15 @@ class Engine:
         hot = {int(d[1:]) - 1 for p in persons for kind, d in p["alerts"] if kind == "zone"}
         # lọc theo pose (Xiong & Tang 2021): chỉ vẽ box PPE gán được vào bộ phận của một người -> bỏ box rác trên
         # nền (chăn, khăn, quần áo...). ppe.show_unassigned: true để xem mọi box của model (debug).
-        shown = dets if self.qc.get("show_unassigned", False) else \
-            [d for p in persons for d in p["slots"].values()]
+        # Box không gán được nhưng conf >= ppe.unassigned_conf vẫn vẽ (vd chỉ thấy cánh tay sát camera, pose không ra
+        # người); chỉ để hiển thị, không tạo cảnh báo.
+        if self.qc.get("show_unassigned", False):
+            shown = dets
+        else:
+            shown = [d for p in persons for d in p["slots"].values()]
+            uc = self.qc.get("unassigned_conf", 0.7)
+            ids = {id(d[2]) for d in shown}       # assign() tạo tuple mới, box giữ nguyên object
+            shown += [d for d in dets if id(d[2]) not in ids and d[1] >= uc]
         res = {"persons": persons, "ppe_dets": shown if ppe else [], "vehicles": vdets, "hot_zones": hot, "fps": self.fps}
         clean = frame.copy() if started else None      # ảnh sự kiện vẽ trên frame sạch (chỉ người vi phạm)
         draw(frame, res, zones, self.kc)

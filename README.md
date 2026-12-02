@@ -87,6 +87,8 @@ YOLO26 / RT-DETR không chạy NMS nên có box ngón tay trong box bàn tay, 2 
 PPE chỉ hợp lệ ở đúng bộ phận cơ thể): (1) `ppe.limb_filter` – box `glove/no_glove` mà keypoint chi gần nhất là cổ chân
 (và box giày gần cổ tay) bị bỏ, vì model hay nhận bàn chân trần là `no_glove`; (2) `ppe.show_unassigned: false` – chỉ
 vẽ box gán được vào một người, box trên nền (chăn, khăn, đống quần áo) không hiện. Box đó vốn không tạo cảnh báo.
+Ngoại lệ `ppe.unassigned_conf: 0.7`: box không gán được mà conf ≥ 0,7 vẫn vẽ (vd chỉ thấy cánh tay sát webcam, pose
+không ra người; box rác trên nền ở 2 video phòng đều < 0,7).
 Đo 2026-12-02: video phòng 309 frame – 19 box trên frame không người → 0; clip Pexels 19832481 – bớt 18% box, 15 box
 tay ở chân bị bỏ. Trị tận gốc cần train lại (thêm ~5% ảnh nền không người, khuyến nghị 0–10% của Ultralytics).
 
