@@ -15,28 +15,48 @@ def _read(p):
         return {}
 
 
+def _runs(cfg):
+    """{tag: (thư mục run mới nhất có tag đó)} – chỉ run đã train xong (có summary.json + best.pt)."""
+    runs = cfg["ppe"].get("runs_dir")
+    out = {}
+    if runs and resolve(runs).is_dir():
+        for d in sorted(resolve(runs).iterdir()):
+            if d.name.startswith(("debug", "_")) or not (d / "summary.json").exists() \
+                    or not (d / "weights" / "best.pt").exists():
+                continue
+            out[d.name.split("_", 2)[-1] if d.name.count("_") >= 2 else d.name] = d
+    return out
+
+
+def _run_entry(d, label=None):
+    m = _read(d / EVAL_FILE).get("mAP50-95")
+    ta = _read(d / "config.json").get("train_args", {})
+    arch, imgsz = ta.get("model", ""), ta.get("imgsz")
+    tag = d.name.split("_", 2)[-1]
+    return {"id": (d / "weights" / "best.pt").as_posix(),
+            "label": label or (tag + (f"  ({Path(str(arch)).stem})" if arch else "")),
+            "map": round(m, 3) if m is not None else None, "kind": "run",
+            "imgsz": imgsz if isinstance(imgsz, int) else None}
+
+
 def list_models(cfg):
-    """-> list {id, label, map, kind}. id = đường dẫn truyền vào ppe.weights. Run tốt nhất (mAP ppe8 test) trước."""
-    out = []
+    """-> list {id, label, map, kind}. id = đường dẫn truyền vào ppe.weights.
+    Có ppe.models (danh sách {run, label}) -> chỉ hiện các model đó, đúng thứ tự, tên gọn; ppe.show_all_runs: true
+    (hoặc không khai báo ppe.models) -> mọi file models/*.pt + mọi run đã xong, run tốt nhất (mAP ppe8 test) trước."""
+    runs = _runs(cfg)
+    pick = cfg["ppe"].get("models") or []
+    out = [_run_entry(runs[m["run"]], m.get("label")) for m in pick if m.get("run") in runs]
+    if out and not cfg["ppe"].get("show_all_runs"):
+        return out
+    shown = {o["id"] for o in out}
+    rest = []
     for p in sorted(resolve("models").glob("*.pt")):
         if not any(s in p.name for s in SKIP):
-            out.append({"id": p.relative_to(ROOT).as_posix(), "label": f"models/{p.name}", "map": None, "kind": "file",
-                        "imgsz": None})
-    runs = cfg["ppe"].get("runs_dir")
-    if runs and resolve(runs).is_dir():
-        for d in resolve(runs).iterdir():
-            pt = d / "weights" / "best.pt"
-            if d.name.startswith(("debug", "_")) or not (d / "summary.json").exists() or not pt.exists():
-                continue
-            m = _read(d / EVAL_FILE).get("mAP50-95")
-            ta = _read(d / "config.json").get("train_args", {})
-            arch, imgsz = ta.get("model", ""), ta.get("imgsz")
-            tag = d.name.split("_", 2)[-1] if d.name.count("_") >= 2 else d.name
-            out.append({"id": pt.as_posix(), "label": tag + (f"  ({Path(str(arch)).stem})" if arch else ""),
-                        "map": round(m, 3) if m is not None else None, "kind": "run",
-                        "imgsz": imgsz if isinstance(imgsz, int) else None})
-    out.sort(key=lambda r: (r["kind"] != "file", -(r["map"] or 0), r["label"]))
-    return out
+            rest.append({"id": p.relative_to(ROOT).as_posix(), "label": f"models/{p.name}", "map": None,
+                         "kind": "file", "imgsz": None})
+    rest += [e for e in (_run_entry(d) for d in runs.values()) if e["id"] not in shown]
+    rest.sort(key=lambda r: (r["kind"] != "file", -(r["map"] or 0), r["label"]))
+    return out + rest
 
 
 def load_settings(path: Path):

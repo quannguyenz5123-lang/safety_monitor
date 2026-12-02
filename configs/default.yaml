@@ -3,7 +3,7 @@
 
 source: "0"                      # 0 = webcam, đường dẫn video, rtsp://...
 sources:                          # video chọn được trên dashboard (ô Video dưới khung camera)
-  dirs: [data/clips]
+  dirs: [data/clips, "D:/thesis_raw/sources/pexels", "D:/thesis_raw/site_monitor/demo_clips/pexels", "D:/thesis_raw/site_monitor/demo_clips/commons_vehicles"]   # thư mục không có thì bỏ qua
 camera: {width: 1280, height: 720}   # chỉ áp dụng cho webcam
 
 # Bật/tắt từng phần. Phần đang làm dở để false; làm xong thì bật (README mục "Trạng thái").
@@ -32,6 +32,15 @@ ppe:
   every: 1                        # chạy model PPE mỗi N frame (N > 1 nhanh hơn, dùng lại kết quả cũ)
   required: [helmet, hi_vis]      # mục bắt buộc; thêm glove, shoe nếu cần (vật nhỏ, dễ báo nhầm)
   runs_dir: "G:/My Drive/Thesis/runs"   # thư mục run của ppe_detect -> chọn model ngay trên dashboard; không có thì bỏ qua
+  # Model hiện trong ô "Mô hình PPE" (đúng thứ tự, tên gọn); run = tag run của ppe_detect (thiếu run thì bỏ qua).
+  # Muốn thấy mọi run (cả v1, nhóm ablation): show_all_runs: true.
+  show_all_runs: false
+  models:
+    - {run: R_26s_960,             label: "Khuyên dùng · YOLO26s 960"}
+    - {run: R_26s_p2_960,          label: "YOLO26s-P2 960 · người xa"}
+    - {run: Q3v2_size_26m_640,     label: "YOLO26m 640"}
+    - {run: Q1v2_arch_rtdetrl_640, label: "RT-DETR-l 640"}
+    - {run: Q1v2_arch_26n_640,     label: "YOLO26n 640 · nhẹ, nhanh"}
 
 # Model 2: phương tiện / máy móc công trường. Tạm dùng model COCO (car, truck, bus, motorcycle);
 # có model train riêng (phiên "Model 2") thì đổi weights -> models/vehicle.pt và classes: null (lấy mọi lớp).
