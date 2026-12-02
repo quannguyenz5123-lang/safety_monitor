@@ -96,9 +96,18 @@ lần nữa thì server báo *"Cổng 8080 đang bận"* ngay – dừng bản c
 4. Không vào được thì cho phép cổng 8080 trên card Tailscale (PowerShell *Run as Administrator*, một lần):
    `New-NetFirewallRule -DisplayName "Safety monitor Tailscale" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -InterfaceAlias Tailscale`.
 
-Chỉ máy đăng nhập tài khoản Tailscale của bạn mới thấy laptop; muốn cho người khác xem thì dùng tính năng *Share* của
-Tailscale (họ cũng cần cài app). **Không mở cổng (port forward) trên router**: dashboard chạy HTTP thường, mật khẩu
-không được mã hoá khi đi qua Internet.
+Cho **người khác** xem (máy hội đồng, bạn bè) – chọn một:
+- **Share** (an toàn hơn): trang admin Tailscale (login.tailscale.com → Machines) → máy laptop → **Share…** → gửi link
+  mời. Người nhận cài app Tailscale, đăng nhập tài khoản của họ, nhận lời mời → mở `http://100.x.y.z:8080`. Họ chỉ
+  thấy đúng máy laptop.
+- **Funnel** (không cần cài gì, có link `https://`): chạy dashboard với *Cả máy khác* (để bật mật khẩu), rồi trong
+  PowerShell: `tailscale funnel 8080` → in ra `https://<tên-laptop>.<tailnet>.ts.net`, ai có link + mật khẩu đều mở
+  được. Lần đầu Tailscale có thể yêu cầu bật Funnel/HTTPS trong trang admin (làm theo link nó in ra). Link công khai
+  trên Internet: chỉ đưa **mật khẩu người xem**, tắt Funnel (`Ctrl+C`, hoặc `tailscale funnel reset`) ngay sau buổi demo.
+  Qua Funnel thì kể cả truy cập "từ máy này" cũng phải nhập mật khẩu; chạy *Chỉ máy này* thì server từ chối (403).
+
+**Không mở cổng (port forward) trên router**: dashboard chạy HTTP thường, mật khẩu không được mã hoá khi đi qua
+Internet (Funnel/Tailscale thì đã mã hoá).
 
 **Máy khác không vào được** (chọn "cả máy khác" mà điện thoại mở không lên): lần đầu Windows hỏi tường lửa thì
 chọn **Allow**. Không thấy hỏi thì mở PowerShell *Run as Administrator* chạy một lần:

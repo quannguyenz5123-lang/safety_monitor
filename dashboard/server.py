@@ -217,6 +217,8 @@ class SettingsIn(BaseModel):
 
 
 LOCAL = ("127.0.0.1", "::1", "localhost")
+PROXY_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip", "tailscale-funnel-request", "tailscale-user-login",
+                 "cf-connecting-ip")
 
 
 def get_password(cfg, arg, key, default_file, gen):
@@ -243,7 +245,13 @@ def make_app(w: Worker, passwords=None):
         Mật khẩu người xem: chỉ xem (GET); mật khẩu quản trị: đổi được cài đặt, vùng cấm, nguồn.
         Chính máy chạy server (127.0.0.1) luôn là quản trị, không hỏi."""
         request.state.role = "admin"
-        if not passwords or (request.client and request.client.host in LOCAL):
+        # qua proxy chạy trên máy này (tailscale serve / funnel, ngrok, cloudflared...): kết nối đến từ 127.0.0.1
+        # nhưng người xem ở máy khác -> không coi là "máy này"
+        proxied = any(k in request.headers for k in PROXY_HEADERS)
+        if proxied and not passwords:
+            return Response("Đang chạy 'Chỉ máy này' (không mật khẩu): chạy lại với --host 0.0.0.0 "
+                            "('Cả máy khác') để bật mật khẩu trước khi mở qua proxy / Tailscale Funnel.", status_code=403)
+        if not passwords or (request.client and request.client.host in LOCAL and not proxied):
             return await call_next(request)
         h = request.headers.get("authorization", "")
         if h.lower().startswith("basic "):
