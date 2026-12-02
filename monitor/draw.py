@@ -38,11 +38,13 @@ def draw(frame, res, zones, kpt_conf):
                 cv2.line(frame, tuple(map(int, k[a, :2])), tuple(map(int, k[b, :2])), (200, 200, 200), 1)
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3 if p["alerts"] else 2)
         text = f"#{p['id']}" + "".join(" " + LABEL[kind](d) for kind, d in p["alerts"])
-        _label(frame, text, x1, y1, color)
+        _label(frame, text, x1, min(y2 + 20, frame.shape[0] - 1), color)  # dưới box: trên đầu đã có nhãn mũ
         for slot in p["slots"].values():  # box PPE đã gán cho người này: viền dày hơn
             cls, _, (a, b, c, d) = slot
             cv2.rectangle(frame, (int(a), int(b)), (int(c), int(d)), PPE_COLORS.get(cls, GRAY), 2)
         cv2.circle(frame, p["foot"], 5, color, -1)
+    for cls, conf, (x1, y1, x2, y2) in res["ppe_dets"]:  # tên lớp trên mọi box PPE (vẽ sau cùng để không bị che)
+        _label(frame, f"{cls} {conf:.2f}", int(x1), int(y1), PPE_COLORS.get(cls, GRAY), 0.4)
     n_alert = sum(len(p["alerts"]) for p in res["persons"])
     nv = f" | vehicles {len(res['vehicles'])}" if res.get("vehicles") else ""
     _label(frame, f"{res['fps']:.1f} FPS | people {len(res['persons'])}{nv} | alerts {n_alert}", 0, 28,
