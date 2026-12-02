@@ -150,7 +150,8 @@ Tài liệu tự sinh tại `/docs`.
 | Endpoint | Mô tả |
 |---|---|
 | `GET /api/status` | Người trong khung (box, PPE, cảnh báo), cảnh báo đang diễn ra, FPS, latency |
-| `GET /api/events?limit=50&type=ppe` | Sự kiện gần nhất (`type`: `ppe`, `zone`, `fall`) |
+| `GET /api/events?limit=50&type=ppe` | Sự kiện gần nhất (`type`: `ppe`, `zone`, `fall`; `session=true`: chỉ phiên hiện tại + sự kiện đang diễn ra) |
+| `POST /api/events/new-session` | Nút dọn danh sách (biểu tượng thùng rác): phiên mới, đếm lại từ 0; DB/CSV vẫn giữ đủ |
 | `GET /api/events.csv` | Xuất toàn bộ sự kiện |
 | `GET /api/events/stream` | Server-Sent Events: `alarm_start`, `alarm_end`, `status` (mỗi 0,5 s) |
 | `GET /api/events/{id}/snapshot.jpg` | Ảnh lúc bắt đầu sự kiện |

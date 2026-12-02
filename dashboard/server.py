@@ -242,8 +242,15 @@ def make_app(w: Worker):
         return w.status
 
     @app.get("/api/events")
-    def events(limit: int = 50, type: str = None):
-        return [api_event(e) for e in w.store.recent(limit, type)]
+    def events(limit: int = 50, type: str = None, session: bool = False):
+        """session=true: chỉ sự kiện của phiên hiện tại (từ lúc chạy server / bấm Dọn danh sách)."""
+        since = w.store.session_start if session else None
+        return [api_event(e) for e in w.store.recent(limit, type, since)]
+
+    @app.post("/api/events/new-session")
+    def new_session():
+        """Dọn danh sách trên dashboard: bắt đầu phiên mới, không xoá gì trong DB / CSV."""
+        return {"session_start": w.store.new_session()}
 
     @app.get("/api/events.csv")
     def events_csv():

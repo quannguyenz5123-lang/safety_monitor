@@ -164,6 +164,7 @@
   .feed { display:flex; flex-direction:column; min-height:0; max-height:calc(100vh - 100px); position:sticky; top:76px; }
   .tabs { display:flex; gap:2px; margin-left:auto; background:var(--muted); padding:3px; border-radius:8px; flex-wrap:wrap; }
   .tabs button { background:none; border:0; color:var(--mute); font-size:12px; padding:4px 8px; border-radius:6px; }
+  .ibtn { padding:5px 7px; flex:none; } .ibtn:hover { background:var(--muted); }
   .tabs button.act { background:var(--surface); color:var(--text); box-shadow:var(--shadow); }
   .cnt { font-size:11px; background:var(--red); color:#fff; border-radius:9px; padding:0 6px; margin-left:4px; }
   #events { list-style:none; margin:0; padding:8px; overflow:auto; flex:1; }
@@ -215,6 +216,7 @@
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
   <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
+  <symbol id="i-sweep" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></symbol>
   <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16"/></symbol>
 </svg>
 
@@ -329,6 +331,7 @@
         <button data-f="ppe" role="tab">PPE</button><button data-f="zone" role="tab" data-i18n="tab_zone">Vùng cấm</button>
         <button data-f="fall" role="tab" data-i18n="tab_fall">Té ngã</button>
         <button data-f="vehicle" role="tab" data-i18n="tab_vehicle">Phương tiện</button></div>
+      <button class="btn ghost ibtn" id="evclear" data-i18n-title="clear_tip" aria-label="Dọn danh sách"><svg class="i"><use href="#i-sweep"/></svg></button>
     </div>
     <ul id="events"></ul>
     <div class="empty" id="empty"><svg class="i"><use href="#i-check"/></svg><div id="empty-t"></div></div>
@@ -349,7 +352,7 @@ const I18N = {
   vi: {
     brand: "Giám sát an toàn", brand_sub: "PPE · vùng cấm · té ngã · phương tiện",
     clear: "AN TOÀN", alert: "CẢNH BÁO", connecting: "Đang kết nối…", live_conn: "Trực tiếp", lost: "Mất kết nối, đang thử lại…",
-    sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)",
+    sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)", clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
     settings: "Cài đặt", checks: "Kiểm tra", chk_zone: "Vùng cấm", always_on: "luôn bật", chk_ppe: "Thiếu PPE",
     needs_pose: "cần pose", chk_fall: "Té ngã", beta: "bản thử", chk_veh: "Gần phương tiện",
     ppe_model: "Mô hình PPE", required: "Mục PPE bắt buộc", thresholds: "Ngưỡng", thr_ppe: "Conf box PPE",
@@ -388,7 +391,7 @@ const I18N = {
   en: {
     brand: "Safety Monitor", brand_sub: "PPE · zones · falls · vehicles",
     clear: "ALL CLEAR", alert: "ALERT", connecting: "Connecting…", live_conn: "Live", lost: "Disconnected, retrying…",
-    sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)",
+    sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)", clear_tip: "Clear list: hide finished alerts, restart the count (CSV keeps everything)",
     settings: "Settings", checks: "Checks", chk_zone: "Restricted zone", always_on: "always on", chk_ppe: "Missing PPE",
     needs_pose: "needs pose", chk_fall: "Fall", beta: "beta", chk_veh: "Near vehicle",
     ppe_model: "PPE model", required: "Required PPE", thresholds: "Thresholds", thr_ppe: "PPE box conf",
@@ -497,6 +500,11 @@ function applyFilter() {
   $("empty").style.display = shown ? "none" : "";
   $("empty-t").textContent = filter === "active" ? T("empty_active") : T("empty_all");
 }
+$("evclear").onclick = async () => {   // ẩn cảnh báo đã kết thúc, đếm lại từ đầu; DB / CSV vẫn giữ
+  await fetch("/api/events/new-session", { method: "POST" });
+  for (const [id, e] of evs) if (!e.ongoing) { e._li.remove(); evs.delete(id); }
+  tick(); applyFilter();
+};
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("act", x === b));
   filter = b.dataset.f; applyFilter();
@@ -837,7 +845,7 @@ setLang(lang);
   show();
 })();
 loadSources();
-fetch("/api/events?limit=100").then(r => r.json()).then(l => l.reverse().forEach(e => renderEvent(e, false)));
+fetch("/api/events?limit=100&session=true").then(r => r.json()).then(l => l.reverse().forEach(e => renderEvent(e, false)));
 const es = new EventSource("/api/events/stream");
 es.onopen = () => { connState = "live_conn"; $("conn").className = "dot on"; $("conn-t").textContent = T(connState); };
 es.onerror = () => { connState = "lost"; $("conn").className = "dot off"; $("conn-t").textContent = T(connState); };

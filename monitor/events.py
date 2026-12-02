@@ -56,12 +56,21 @@ class EventStore:
             r = self.db.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
         return dict(r) if r else None
 
-    def recent(self, limit=50, type_=None):
-        q, args = "SELECT * FROM events", []
+    def recent(self, limit=50, type_=None, since=None):
+        """since: chỉ lấy sự kiện bắt đầu từ mốc này (chuỗi ISO) + sự kiện còn đang diễn ra."""
+        conds, args = [], []
         if type_:
-            q, args = q + " WHERE type = ?", [type_]
+            conds, args = ["type = ?"], [type_]
+        if since:
+            conds.append("(start_wall >= ? OR ongoing = 1)"); args.append(since)
+        q = "SELECT * FROM events" + (" WHERE " + " AND ".join(conds) if conds else "")
         with self.lock:
             return [dict(r) for r in self.db.execute(q + " ORDER BY id DESC LIMIT ?", (*args, limit))]
+
+    def new_session(self):
+        """Bắt đầu phiên mới: danh sách cảnh báo + đếm 'phiên này' tính lại từ bây giờ (DB/CSV vẫn giữ hết)."""
+        self.session_start = now()
+        return self.session_start
 
     def count_since(self, wall):
         with self.lock:
