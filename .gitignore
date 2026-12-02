@@ -1,8 +1,16 @@
-models/
-data/
+# models/: chỉ commit model cần để chạy trên máy mới (laptop demo); model khác để ngoài git
+models/*
+!models/ppe.pt
+!models/ppe_yolo26s_960.pt
+!models/yolo11n.pt
+!models/yolo26n-pose.pt
+# data/: sự kiện, ảnh, cài đặt là của từng máy; chỉ commit clip mẫu
+data/*
+!data/clips/
+data/clips/*
+!data/clips/sample.mp4
 runs/
 __pycache__/
-*.pt
 *.onnx
 *.engine
 .claude/

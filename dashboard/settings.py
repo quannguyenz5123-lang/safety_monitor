@@ -1,5 +1,6 @@
 """Danh sách model PPE chọn được trên dashboard + lưu cài đặt người dùng đổi trên giao diện (data/settings.json)."""
 import json
+import re
 from pathlib import Path
 
 from monitor.config import ROOT, resolve
@@ -52,8 +53,9 @@ def list_models(cfg):
     rest = []
     for p in sorted(resolve("models").glob("*.pt")):
         if not any(s in p.name for s in SKIP):
+            m = re.search(r"_(\d{3,4})$", p.stem)      # vd models/ppe_yolo26s_960.pt -> imgsz 960
             rest.append({"id": p.relative_to(ROOT).as_posix(), "label": f"models/{p.name}", "map": None,
-                         "kind": "file", "imgsz": None})
+                         "kind": "file", "imgsz": int(m.group(1)) if m else None})
     rest += [e for e in (_run_entry(d) for d in runs.values()) if e["id"] not in shown]
     rest.sort(key=lambda r: (r["kind"] != "file", -(r["map"] or 0), r["label"]))
     return out + rest
