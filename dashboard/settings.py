@@ -16,12 +16,18 @@ def _read(p):
         return {}
 
 
+RUN_GROUPS = ("v1", "v2", "v3", "vehicle")
+
+
 def _runs(cfg):
     """{tag: (thư mục run mới nhất có tag đó)} – chỉ run đã train xong (có summary.json + best.pt)."""
     runs = cfg["ppe"].get("runs_dir")
     out = {}
     if runs and resolve(runs).is_dir():
-        for d in sorted(resolve(runs).iterdir()):
+        top = [d for d in resolve(runs).iterdir() if d.is_dir()]
+        # ppe_detect chia runs/ theo phiên bản (v1, v2, v3, vehicle) từ 2026-12-04 -> quét cả thư mục con
+        dirs = [c for d in top if d.name in RUN_GROUPS for c in d.iterdir() if c.is_dir()] +             [d for d in top if d.name not in RUN_GROUPS]
+        for d in sorted(dirs, key=lambda d: d.name):
             if d.name.startswith(("debug", "_")) or not (d / "summary.json").exists() \
                     or not (d / "weights" / "best.pt").exists():
                 continue
