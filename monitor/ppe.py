@@ -134,33 +134,66 @@ def item_state(item, slots, person, kpt_conf, model_classes):
 
 
 class LabelSmoother:
-    """Làm mượt nhãn PPE theo thời gian cho từng (ID người, chỗ) – chỗ = 'head' | 'body' | kpt cổ tay/cổ chân.
-    Mỗi frame chấm độc lập nên ca khó (vd tay nắm sát camera, conf ~0,5) nhãn lật glove <-> no_glove liên tục. Giữ
-    (t, lớp, conf) trong `window` giây gần nhất, hiển thị lớp có tổng conf lớn nhất (bỏ phiếu có trọng số trên
-    track, kiểu temporal voting của detect-trên-video). Box giữ của frame hiện tại; frame không có box thì không vẽ."""
+    """Ổn định nhãn PPE theo thời gian cho từng (ID người, chỗ) – chỗ = 'head' | 'body' | kpt cổ tay/cổ chân.
 
-    def __init__(self, window=1.0):
-        self.window = window
+    1) Bỏ phiếu: giữ (t, lớp, conf) trong cửa sổ (áo `window_body` giây, chỗ khác `window`), lớp có tổng conf lớn nhất.
+    2) Hysteresis: nhãn đang hiện chỉ đổi khi lớp mới có tổng conf >= `margin` x lớp đang hiện (hai lớp ngang nhau
+       thì giữ nhãn cũ, hết lật qua lại từng frame).
+    3) Giữ khi bị che: frame không có box ở chỗ đó (vd tay đặt lên đầu, tay che mặt) mà keypoint của chỗ vẫn thấy ->
+       vẽ lại box cuối, dời theo chuyển động của keypoint, tối đa `hold` giây (bám theo pose thay cho Kalman: pose vẫn
+       thấy cổ tay / mặt khi detector PPE hụt). Chỗ được giữ ghi vào person['held'].
+    Box giữ của frame hiện tại; nhãn đã ổn định cũng là đầu vào luật cảnh báo PPE."""
+
+    def __init__(self, window=1.0, window_body=2.0, margin=1.5, hold=3.0):
+        self.window, self.window_body, self.margin, self.hold = window, window_body, margin, hold
         self.hist = {}            # (tid, chỗ) -> list (t, lớp, conf)
+        self.shown = {}           # (tid, chỗ) -> lớp đang hiện
+        self.last = {}            # (tid, chỗ) -> (t, lớp, conf, box, xy_neo)
 
-    def __call__(self, t, persons):
+    @staticmethod
+    def _anchor(person, slot, kpt_conf):
+        if slot in ("head", "body"):
+            pts = [q for i, q in anchors(person, slot, kpt_conf) if i >= 0]
+            return np.mean(pts, axis=0) if pts else None
+        k = person["kpts"][slot]
+        return k[:2].copy() if k[2] >= kpt_conf else None
+
+    def __call__(self, t, persons, kpt_conf=0.5):
         if self.window <= 0:
             return
         for p in persons:
-            out = {}
+            out, held = {}, set()
             for slot, (cls, conf, box) in p["slots"].items():
-                h = self.hist.setdefault((p["id"], slot), [])
+                key = (p["id"], slot)
+                win = self.window_body if slot == "body" else self.window
+                h = self.hist.setdefault(key, [])
                 h.append((t, cls, conf))
-                h[:] = [e for e in h if t - e[0] <= self.window]
+                h[:] = [e for e in h if t - e[0] <= win]
                 score = {}
                 for _, c, f in h:
                     score[c] = score.get(c, 0.0) + f
                 best = max(score, key=score.get)
+                cur = self.shown.get(key)
+                if cur in score and cur != best and score[best] < self.margin * score[cur]:
+                    best = cur                                  # chưa vượt đủ -> giữ nhãn cũ
+                self.shown[key] = best
                 n = sum(1 for e in h if e[1] == best)
                 out[slot] = (best, score[best] / n, box)       # conf = TB conf của lớp thắng trong cửa sổ
-            p["slots"] = out
-        for k in [k for k, h in self.hist.items() if not h or t - h[-1][0] > self.window]:
-            del self.hist[k]
+                self.last[key] = (t, best, out[slot][1], box, self._anchor(p, slot, kpt_conf))
+            if self.hold > 0:                                   # chỗ bị che: giữ box cuối, bám theo keypoint
+                for (tid, slot), (t0, cls, conf, box, a0) in self.last.items():
+                    if tid != p["id"] or slot in out or t - t0 > self.hold or a0 is None:
+                        continue
+                    a1 = self._anchor(p, slot, kpt_conf)
+                    if a1 is None:
+                        continue
+                    dx, dy = a1 - a0
+                    out[slot] = (cls, conf, [box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy])
+                    held.add(slot)
+            p["slots"], p["held"] = out, held
+        for d in (self.hist, self.shown, self.last):
+            for k in [k for k in d if k not in self.last or t - self.last[k][0] > max(self.hold, self.window_body)]:
+                del d[k]
 
     def reset(self):
-        self.hist = {}
+        self.hist, self.shown, self.last = {}, {}, {}

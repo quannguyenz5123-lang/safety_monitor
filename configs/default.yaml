@@ -33,6 +33,9 @@ ppe:
   show_unassigned: false           # false: chỉ vẽ box PPE gán được vào bộ phận của một người (bỏ box rác trên nền)
   unassigned_conf: 0.7             # ... trừ box conf >= ngưỡng này (vd chỉ thấy cánh tay sát camera); chỉ vẽ, không cảnh báo
   smooth_s: 1.0                    # làm mượt nhãn mỗi (người, bàn tay/đầu/thân/chân) trong 1 s: lớp có tổng conf lớn nhất; 0 = tắt
+  smooth_body_s: 2.0               # ... riêng áo: cửa sổ dài hơn (ít khi thay áo giữa chừng)
+  smooth_margin: 1.5               # hysteresis: chỉ đổi nhãn khi lớp mới có tổng conf >= 1,5 x lớp đang hiện
+  hold_s: 3.0                      # bị che (tay lên đầu, tay che mặt): giữ box cuối, bám theo keypoint, tối đa 3 s; 0 = tắt
   every: 1                        # chạy model PPE mỗi N frame (N > 1 nhanh hơn, dùng lại kết quả cũ)
   required: [helmet, hi_vis]      # mục bắt buộc; thêm glove, shoe nếu cần (vật nhỏ, dễ báo nhầm)
   runs_dir: "G:/My Drive/Thesis/runs"   # thư mục run của ppe_detect -> chọn model ngay trên dashboard; không có thì bỏ qua

@@ -54,8 +54,10 @@ def draw(frame, res, zones, kpt_conf):
             labels.append((text, int(anchor[0]), min(int(anchor[3]) + 16, frame.shape[0] - 1)))
             if any(kind == "zone" for kind, _ in p["alerts"]) or SHOW_PERSON:
                 cv2.circle(frame, p["foot"], 5, color, -1)
-    for cls, conf, (x1, y1, x2, y2) in res["ppe_dets"]:  # tên lớp trên mọi box PPE (vẽ sau cùng để không bị che)
-        _label(frame, f"{cls} {conf:.2f}", int(x1), int(y1), PPE_COLORS.get(cls, GRAY), 0.4)
+    held = res.get("held", ())
+    for cls, conf, box in res["ppe_dets"]:  # tên lớp trên mọi box PPE (vẽ sau cùng để không bị che)
+        txt = f"{cls} (giu)" if id(box) in held else f"{cls} {conf:.2f}"   # box giữ khi bị che (LabelSmoother)
+        _label(frame, txt, int(box[0]), int(box[1]), PPE_COLORS.get(cls, GRAY), 0.4)
     for text, x, y in labels:
         _label(frame, text, x, y, RED, 0.5)
     n_alert = sum(len(p["alerts"]) for p in res["persons"])

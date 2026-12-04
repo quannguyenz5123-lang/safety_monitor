@@ -152,6 +152,9 @@ không ra người; box rác trên nền ở 2 video phòng đều < 0,7).
 **Làm mượt nhãn** (`ppe.smooth_s: 1.0`, `LabelSmoother`): mỗi (ID người, chỗ – đầu/thân/từng bàn tay/bàn chân) giữ
 kết quả 1 s gần nhất, hiện lớp có tổng conf lớn nhất → hết lật glove ↔ no_glove từng frame. Clip Pexels 19832481
 (153 frame): số lần lật nhãn áo 48 → 8, tay 11 → 5. Nhãn đã làm mượt cũng là đầu vào luật cảnh báo PPE.
+Thêm (2026-12-04): **hysteresis** (`smooth_margin: 1.5` – chỉ đổi nhãn khi lớp mới vượt 1,5× lớp đang hiện), cửa sổ áo
+2 s (`smooth_body_s`), và **giữ box khi bị che** (`hold_s: 3`): chỗ mất box (tay đặt lên đầu, tay che mặt) mà keypoint còn
+thấy → vẽ lại box cuối dời theo keypoint, nhãn ghi `(giu)` – bám theo pose thay cho Kalman. Pexels: lật áo 8 → 3, tay 5 → 3.
 Đo 2026-12-02: video phòng 309 frame – 19 box trên frame không người → 0; clip Pexels 19832481 – bớt 18% box, 15 box
 tay ở chân bị bỏ. Trị tận gốc cần train lại (thêm ~5% ảnh nền không người, khuyến nghị 0–10% của Ultralytics).
 

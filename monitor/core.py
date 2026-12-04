@@ -42,7 +42,8 @@ class Engine:
         self.store, self.source = store, source
         self.open = {}                # (kind, key) -> (event_id, t_start)
         self.seen_ids = set()
-        self.smooth = LabelSmoother(float(qc.get("smooth_s", 1.0)))   # nhãn PPE theo (người, chỗ)
+        self.smooth = LabelSmoother(float(qc.get("smooth_s", 1.0)), float(qc.get("smooth_body_s", 2.0)),
+                                    float(qc.get("smooth_margin", 1.5)), float(qc.get("hold_s", 3.0)))
         self.fps = self.latency_ms = 0.0
         self._prev, self._n = None, 0
 
@@ -139,7 +140,7 @@ class Engine:
         for p in persons:
             p["slots"] = slots.get(p["id"], {})
         if ppe:
-            self.smooth(t, persons)
+            self.smooth(t, persons, self.kc)
         zones = self.zones
         obs = {k: {} for k in KINDS}
         for p in persons:
@@ -191,7 +192,8 @@ class Engine:
             uc = self.qc.get("unassigned_conf", 0.7)
             ids = {id(d[2]) for d in shown}       # assign() tạo tuple mới, box giữ nguyên object
             shown += [d for d in dets if id(d[2]) not in ids and d[1] >= uc]
-        res = {"persons": persons, "ppe_dets": shown if ppe else [], "vehicles": vdets, "hot_zones": hot, "fps": self.fps}
+        held = {id(p["slots"][k][2]) for p in persons for k in p.get("held", ())}
+        res = {"held": held, "persons": persons, "ppe_dets": shown if ppe else [], "vehicles": vdets, "hot_zones": hot, "fps": self.fps}
         clean = frame.copy() if started else None      # ảnh sự kiện vẽ trên frame sạch (chỉ người vi phạm)
         draw(frame, res, zones, self.kc)
         res["started"], res["ended"] = self._record(clean, t, started, ended, persons)
