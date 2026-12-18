@@ -39,6 +39,14 @@ def model_path(p, required=False):
     return Path(p).name
 
 
+def prefer_engine(path):
+    """x.pt có x.engine bên cạnh (TensorRT, export trên chính máy này: yolo export format=engine half=True) -> dùng .engine.
+    .engine không vào git (mỗi GPU phải export riêng) -> máy khác không có thì vẫn chạy .pt."""
+    p = Path(path)
+    e = p.with_suffix(".engine")
+    return str(e) if p.suffix == ".pt" and e.exists() else path
+
+
 def resolve_source(src):
     """Webcam / rtsp giữ nguyên; đường dẫn tương đối không có ở thư mục hiện tại thì thử tính từ repo."""
     src = str(src)

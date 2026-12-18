@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
-from .config import model_path, resolve
+from .config import model_path, prefer_engine, resolve
 from .draw import LABEL, PPE_COLORS, _label, draw
 from .events import EventStore
 from .ppe import ITEMS, LabelSmoother, PPEDetector, assign, item_state, limb_filter
@@ -75,7 +75,8 @@ class Engine:
                 veh.conf = self.vc.get("conf", 0.35)
             pose = self.pose
             if kind != self._pose_kind:   # model mới -> tracker mới, ID bắt đầu lại
-                pose = YOLO(model_path(self.pc["weights"] if kind == "pose" else self.pc.get("detector", "yolo11n.pt")))
+                pose = YOLO(prefer_engine(model_path(self.pc["weights"] if kind == "pose" else self.pc.get("detector", "yolo11n.pt"))),
+                            task="pose" if kind == "pose" else "detect")
             ppe = self.ppe
             if feat["ppe"] and self.qc.get("weights"):
                 path = model_path(self.qc["weights"], required=True)

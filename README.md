@@ -61,6 +61,13 @@ Model trong `models/` (các file dưới đã có trong repo; model khác để 
 
 Dùng model PPE khác: `--ppe <đường_dẫn.pt|.onnx>` hoặc sửa `ppe.weights` trong config.
 
+**Chạy nhanh hơn bằng TensorRT FP16** (GPU NVIDIA; GTX 1660S: ~20 → ~30 FPS, độ trễ 43 → 26 ms / frame):
+- Model PPE: ô **Mô hình PPE** chọn dòng có ⚡ (`best_fp16.engine` của run v3, ppe_detect export sẵn).
+- Model pose: export một lần trên chính máy chạy, dashboard tự dùng `models/yolo26n-pose.engine` khi có
+  (`.engine` không vào git: mỗi GPU / máy phải export riêng, kể cả Jetson):
+  `python -c "from ultralytics import YOLO; YOLO('models/yolo26n-pose.pt').export(format='engine', half=True, imgsz=640)"`
+  (~7 phút trên 1660S). Không có file `.engine` thì chạy `.pt` như cũ.
+
 ## Chạy
 
 ### Trong VS Code (dễ nhất)

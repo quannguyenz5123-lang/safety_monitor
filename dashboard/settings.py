@@ -35,12 +35,12 @@ def _runs(cfg):
     return out
 
 
-def _run_entry(d, label=None):
+def _run_entry(d, label=None, file="best.pt"):
     m = _read(d / EVAL_FILE).get("mAP50-95")
     ta = _read(d / "config.json").get("train_args", {})
     arch, imgsz = ta.get("model", ""), ta.get("imgsz")
     tag = d.name.split("_", 2)[-1]
-    return {"id": (d / "weights" / "best.pt").as_posix(),
+    return {"id": (d / "weights" / file).as_posix(),
             "label": label or (tag + (f"  ({Path(str(arch)).stem})" if arch else "")),
             "map": round(m, 3) if m is not None else None, "kind": "run",
             "imgsz": imgsz if isinstance(imgsz, int) else None}
@@ -52,7 +52,9 @@ def list_models(cfg):
     (hoặc không khai báo ppe.models) -> mọi file models/*.pt + mọi run đã xong, run tốt nhất (mAP ppe8 test) trước."""
     runs = _runs(cfg)
     pick = cfg["ppe"].get("models") or []
-    out = [_run_entry(runs[m["run"]], m.get("label")) for m in pick if m.get("run") in runs]
+    # file: file khác best.pt trong weights/ của run, vd best_fp16.engine (TensorRT, chỉ chạy trên GPU đã export)
+    out = [_run_entry(runs[m["run"]], m.get("label"), m.get("file", "best.pt")) for m in pick
+           if m.get("run") in runs and (runs[m["run"]] / "weights" / m.get("file", "best.pt")).exists()]
     if out and not cfg["ppe"].get("show_all_runs"):
         return out
     shown = {o["id"] for o in out}
