@@ -182,8 +182,10 @@ kiện đúng đủ `enter_s` giây với tỉ lệ frame đúng ≥ `ratio`, t�
   - **Theo dõi xe qua frame** (ghép IoU, nhãn `V1`, `V2`… trên video): box dời / đổi cỡ > `move_on` (0,12 chiều cao xe
     mỗi giây) là **đang chạy** (cả máy xúc quay cần), < `move_off` là đứng yên. Gần xe đang chạy = **cảnh báo đỏ**;
     gần xe đứng yên = **mức nhẹ** (thẻ vàng, "(đứng yên)"), chỉ ghi nhận.
-  - **Người lái / ngồi trên xe** không bị báo: box người nằm ≥ 70% trong box xe và điểm chân cao hơn đáy box xe > 25%
-    chiều cao xe (không đứng dưới đất), hoặc tư thế ngồi từ keypoint (`monitor/posture.py: is_seated`, nếu có).
+  - **Người lái / ngồi trên xe** không bị báo: box người nằm ≥ 70% trong box xe, điểm chân cao hơn đáy box xe > 25%
+    chiều cao xe (không đứng dưới đất) và tư thế từ keypoint (`monitor/posture.py`, chép từ ppe_detect) **không phải
+    "đứng"** (cabin che hông / gối -> không rõ -> vẫn tính là lái). Bỏ phiếu đa số 10 frame gần nhất theo từng người × xe.
+    Người đứng trên xe lộ chân vẫn bị tính "gần xe".
   - Hạn chế: "gần" là **gần trong ảnh**, chưa phải mét (cần hiệu chỉnh mặt đất / homography mới đổi ra khoảng cách
     thật). Máy xúc đang đào tại chỗ (cần chuyển động) cũng tính là "đang chạy".
 - **Té ngã**: thân nghiêng > `torso_deg` (60°) so với phương đứng **và** khung keypoint rộng hơn cao (cúi nhặt đồ

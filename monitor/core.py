@@ -3,6 +3,7 @@ keypoint -> luật (thiếu PPE, vùng cấm, té ngã) -> vẽ -> sự kiện (
 Phần nào chạy do `features` trong config quyết định (mặc định chỉ vùng cấm)."""
 import threading
 import time
+from collections import deque
 
 import cv2
 import numpy as np
@@ -15,10 +16,7 @@ from .ppe import ITEMS, LabelSmoother, PPEDetector, assign, has_head, item_state
 from .rules import Debouncer, foot_point, is_lying
 from .vehicles import IDLE_SUFFIX, VehicleDetector, VehicleTracker, is_driver, near_vehicle
 
-try:                                    # tư thế ngồi từ keypoint (gập gối) – hàm của session pose, có thì dùng
-    from .posture import is_seated
-except ImportError:
-    is_seated = None
+from .posture import seated as is_seated   # tư thế ngồi từ keypoint (session pose): True / False / None
 from .zones import draw_zones, zone_of
 
 KINDS = ("ppe", "zone", "fall", "vehicle")
@@ -29,7 +27,7 @@ class Engine:
         pc, qc = cfg["pose"], cfg["ppe"]
         self.pc, self.qc, self.kc = dict(pc), dict(qc), pc["kpt_conf"]
         self.vc = dict(cfg.get("vehicle", {}))
-        self.veh, self._veh_dets, self._vtracks = None, [], []
+        self.veh, self._veh_dets, self._vtracks, self._drv = None, [], [], {}
         vr = cfg["rules"].get("vehicle", {})
         self.vtrack = VehicleTracker(move_on=vr.get("move_on", 0.12), move_off=vr.get("move_off", 0.06))
         self.veh_margin = cfg["rules"].get("vehicle", {}).get("margin", 0.3)
@@ -156,6 +154,8 @@ class Engine:
             self.smooth(t, persons, self.kc)
         zones = self.zones
         obs = {k: {} for k in KINDS}
+        if len(self._drv) > 2000:               # phiếu người lái của track cũ
+            self._drv.clear()
         for p in persons:
             tid = p["id"]
             self.seen_ids.add(tid)
@@ -173,8 +173,13 @@ class Engine:
             for zi in range(len(zones)):
                 obs["zone"][(tid, f"Z{zi + 1}")] = z == zi
             if veh:
-                seated = is_seated(p["kpts"]) if is_seated else False
-                drives = {tr["id"] for tr in vtracks if is_driver(p["box"], p["foot"], tr["box"], seated=seated)}
+                sit = is_seated(p["kpts"], self.kc)
+                drives = set()
+                for tr in vtracks:               # bỏ phiếu theo track: đa số 10 frame gần nhất là người lái xe này
+                    v = self._drv.setdefault((tid, tr["id"]), deque(maxlen=10))
+                    v.append(is_driver(p["box"], p["foot"], tr["box"], seated=sit))
+                    if 2 * sum(v) > len(v):
+                        drives.add(tr["id"])
                 p["driver"] = bool(drives)
                 near = near_vehicle(p["foot"], vtracks, self.veh_margin, skip=drives)
                 hit = None if near is None else near["cls"] + ("" if near["moving"] else IDLE_SUFFIX)
@@ -276,6 +281,7 @@ class Engine:
         self.smooth.reset()
         self._ppe_dets, self._veh_dets, self._vtracks = [], [], []
         self.vtrack.reset()
+        self._drv = {}
         pred = getattr(self.pose, "predictor", None)
         for tr in getattr(pred, "trackers", None) or []:
             tr.reset()

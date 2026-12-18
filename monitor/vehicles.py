@@ -5,7 +5,7 @@ crane; classes: null = lấy mọi lớp). Chưa có file đó thì tạm dùng 
 
 Luật (core.py):
   - Xe được theo dõi qua frame (VehicleTracker: ghép IoU) -> biết xe đang chạy / máy xúc đang quay hay đứng yên.
-  - Người lái / ngồi trên xe (is_driver) không bị tính là "gần xe" của chính xe đó.
+  - Người lái / ngồi trên xe (is_driver + posture.seated, bỏ phiếu 10 frame) không bị tính là "gần xe" của xe đó.
   - Người gần xe đang chạy = cảnh báo đỏ (detail = tên lớp); gần xe đứng yên = mức nhẹ, chỉ ghi nhận
     (detail = tên lớp + IDLE_SUFFIX).
 Hạn chế: "gần" là gần trong ảnh (box xe nới margin), chưa phải mét – cần hiệu chỉnh mặt đất (homography) mới đổi ra m.
@@ -105,12 +105,13 @@ def inside_frac(a, b):
     return w * h / area if area > 0 else 0.0
 
 
-def is_driver(pbox, foot, vbox, inside=0.7, raised=0.25, seated=False):
-    """Người lái / ngồi trên xe: box người nằm >= inside trong box xe VÀ (điểm chân cao hơn đáy box xe > raised ×
-    chiều cao xe – không đứng dưới đất, HOẶC tư thế ngồi từ keypoint)."""
-    if inside_frac(pbox, vbox) < inside:
+def is_driver(pbox, foot, vbox, inside=0.7, raised=0.25, seated=None):
+    """Người lái / ngồi trên xe: box người nằm >= inside trong box xe VÀ điểm chân cao hơn đáy box xe > raised ×
+    chiều cao xe (không đứng dưới đất) VÀ tư thế (posture.seated) không phải False. None (cabin che hông / gối) vẫn
+    tính là lái; người đứng trên xe lộ chân -> False -> vẫn bị tính "gần xe"."""
+    if seated is False or inside_frac(pbox, vbox) < inside:
         return False
-    return foot[1] < vbox[3] - raised * (vbox[3] - vbox[1]) or bool(seated)
+    return foot[1] < vbox[3] - raised * (vbox[3] - vbox[1])
 
 
 def near_vehicle(pt, tracks, margin=0.3, skip=()):
