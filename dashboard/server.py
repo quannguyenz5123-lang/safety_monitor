@@ -38,7 +38,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from monitor.config import ROOT, load_config, resolve, resolve_source
+from monitor.config import ROOT, load_config, open_capture, resolve, resolve_source
 from monitor.core import Engine, person_summary
 from monitor.events import EventStore
 from monitor.draw import PPE_COLORS
@@ -47,6 +47,14 @@ from monitor.zones import load_zones, save_zones
 from .settings import list_models, load_settings, save_settings
 
 WEB = Path(__file__).resolve().parent / "web" / "index.html"
+
+
+STREAM_W = 1280   # ảnh gửi lên trình duyệt thu về <= 1280 px ngang (cam 2K/4K: nén JPEG to tốn 10-20 ms / frame)
+
+
+def small(frame):
+    h, w = frame.shape[:2]
+    return frame if w <= STREAM_W else cv2.resize(frame, (STREAM_W, round(h * STREAM_W / w)), interpolation=cv2.INTER_AREA)
 
 
 class Worker(threading.Thread):
@@ -65,20 +73,17 @@ class Worker(threading.Thread):
         self.store = EventStore(resolve(cfg["data"]["db"]), resolve(cfg["data"]["snapshots"]))
         self.eng = Engine(cfg, (self.w, self.h), load_zones(self.zone_file, (self.w, self.h)), self.store, source)
         self.cond = threading.Condition()
-        self.jpg = self.raw_jpg = None
+        self.jpg = self.raw = None
         self.frame_id = 0
         self.status = {}
+        self.read_ms = 0.0
         self.subs = set()                                   # queue.Queue của từng client SSE
 
     # ------------------------------------------------------------ nguồn video (đổi được khi đang chạy)
     def open_source(self, source):
         """-> (cap, frame đầu, source) hoặc None nếu không mở / không đọc được."""
         source = str(source)
-        cam = source.isdigit()
-        cap = cv2.VideoCapture(int(source) if cam else source)
-        if cam:
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.cfg["camera"]["width"])
-            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.cfg["camera"]["height"])
+        cap = open_capture(source, self.cfg["camera"])
         ok, frame = cap.read()
         if not ok:
             cap.release()
@@ -137,7 +142,9 @@ class Worker(threading.Thread):
                 self._apply_switch(t)
                 frame, idx, t_start = self.first, 0, time.time()
             if frame is None:
+                tr = time.time()
                 ok, frame = self.cap.read()
+                self.read_ms = 0.9 * self.read_ms + 100 * (time.time() - tr)   # thời gian chờ frame (camera chậm -> lớn)
                 if not ok:
                     if not self.live:                       # video: lặp lại từ đầu
                         self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
@@ -147,9 +154,10 @@ class Worker(threading.Thread):
                     continue
             idx += 1
             t = (time.time() - t_start) if self.live else idx / self.src_fps
-            raw_jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
+            raw = small(frame)                              # frame gốc (chưa vẽ) cho /frame.jpg: nén khi được gọi
+            raw = raw.copy() if raw is frame else raw       # step() vẽ đè lên frame
             res = self.eng.step(frame, t)
-            jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+            jpg = cv2.imencode(".jpg", small(frame), [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
             for ev in res["started"]:
                 self.publish("alarm_start", api_event(ev))
             for ev in res["ended"]:
@@ -157,6 +165,7 @@ class Worker(threading.Thread):
 
             status = {"source": self.source, "time": datetime.now().isoformat(timespec="seconds"),
                       "t_s": round(t, 2), "fps": round(self.eng.fps, 1), "latency_ms": round(self.eng.latency_ms, 1),
+                      "read_ms": round(self.read_ms, 1), "cam_fps": round(self.src_fps, 1),
                       "n_people": len(res["persons"]), "n_vehicles": len(res["vehicles"]),
                       "vehicles": [{"cls": c, "conf": round(cf, 2), "box": [round(v) for v in b]}
                                    for c, cf, b in res["vehicles"]],
@@ -167,7 +176,7 @@ class Worker(threading.Thread):
                       "ppe_required": self.eng.required, "features": self.eng.feat,
                       "ppe_model": model_label(self.eng.qc.get("weights")) if self.eng.feat["ppe"] else None}
             with self.cond:
-                self.jpg, self.raw_jpg, self.status = jpg, raw_jpg, status
+                self.jpg, self.raw, self.status = jpg, raw, status
                 self.frame_id += 1
                 self.cond.notify_all()
             frame = None
@@ -292,7 +301,9 @@ def make_app(w: Worker, passwords=None):
 
     @app.get("/frame.jpg", include_in_schema=False)
     def frame():
-        return Response(w.raw_jpg or b"", media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+        raw = w.raw
+        jpg = cv2.imencode(".jpg", raw, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes() if raw is not None else b""
+        return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/status")
     def status():

@@ -11,7 +11,7 @@ from ultralytics import YOLO
 from .config import model_path, prefer_engine, resolve
 from .draw import LABEL, PPE_COLORS, _label, draw
 from .events import EventStore
-from .ppe import ITEMS, LabelSmoother, PPEDetector, assign, item_state, limb_filter
+from .ppe import ITEMS, LabelSmoother, PPEDetector, assign, has_head, item_state, limb_filter
 from .rules import Debouncer, foot_point, is_lying
 from .vehicles import VehicleDetector, near_vehicle
 from .zones import draw_zones, zone_of
@@ -149,10 +149,14 @@ class Engine:
             self.seen_ids.add(tid)
             p["foot"] = foot_point(p, self.kc)
             big = (p["box"][3] - p["box"][1]) >= self.pc["max_box_h"] * self.h
-            for it in (required if ppe else []):
-                st = item_state(it, p["slots"], p, self.kc, ppe.classes)
+            real = {k: v for k, v in p["slots"].items() if k not in p.get("held", ())}
+            for it in (required if ppe and has_head(p, self.kc) else []):
+                key = (tid, "no_" + it)
+                st = item_state(it, real, p, self.kc, ppe.classes)
                 if st is not None:
-                    obs["ppe"][(tid, "no_" + it)] = st == "missing"
+                    obs["ppe"][key] = st == "missing"
+                elif self.deb["ppe"].is_on(key) and item_state(it, p["slots"], p, self.kc, ppe.classes) == "missing":
+                    obs["ppe"][key] = True      # box giữ (bị che) chỉ duy trì cảnh báo đang bật, không mở cảnh báo mới
             z = None if big else zone_of(zones, p["foot"], self.zone_tol * self.h)
             for zi in range(len(zones)):
                 obs["zone"][(tid, f"Z{zi + 1}")] = z == zi

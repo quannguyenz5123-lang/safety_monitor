@@ -138,6 +138,23 @@ def item_state(item, slots, person, kpt_conf, model_classes):
     return None
 
 
+def iou(a, b):
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    i = w * h
+    u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i
+    return i / u if u > 0 else 0.0
+
+
+HEAD_KPTS = PART_KPTS["head"]
+
+
+def has_head(person, kpt_conf):
+    """Thấy ít nhất 1 keypoint mũi / mắt / tai. Pose hay nhận áo treo tường, ghế có áo là người (thấy vai / thân,
+    không có mặt) -> không xét PPE cho 'người' đó."""
+    return bool((person["kpts"][HEAD_KPTS, 2] >= kpt_conf).any())
+
+
 class LabelSmoother:
     """Ổn định nhãn PPE theo thời gian cho từng (ID người, chỗ) – chỗ = 'head' | 'body' | kpt cổ tay/cổ chân.
 
@@ -193,7 +210,12 @@ class LabelSmoother:
                     if a1 is None:
                         continue
                     dx, dy = a1 - a0
-                    out[slot] = (cls, conf, [box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy])
+                    nb = [box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy]
+                    part = CLASS_PART.get(cls)
+                    # 1 bàn tay / bàn chân mà pose lật trái-phải giữa các frame -> cả 2 slot giữ cùng 1 box: bỏ bản trùng
+                    if any(CLASS_PART.get(o[0]) == part and iou(nb, o[2]) > 0.5 for o in out.values()):
+                        continue
+                    out[slot] = (cls, conf, nb)
                     held.add(slot)
             p["slots"], p["held"] = out, held
         for d in (self.hist, self.shown, self.last):

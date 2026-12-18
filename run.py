@@ -10,17 +10,14 @@ import time
 
 import cv2
 
-from monitor.config import load_config, resolve, resolve_source
+from monitor.config import load_config, open_capture, resolve, resolve_source
 from monitor.core import Engine
 from monitor.events import EventStore
 from monitor.zones import load_zones
 
 
 def open_source(src, cam):
-    cap = cv2.VideoCapture(int(src) if src.isdigit() else src)
-    if src.isdigit():
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, cam["width"])
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cam["height"])
+    cap = open_capture(src, cam)
     ok, frame = cap.read()
     if not ok:
         raise SystemExit(f"Không mở được nguồn video: {src}")

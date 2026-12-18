@@ -39,6 +39,31 @@ def model_path(p, required=False):
     return Path(p).name
 
 
+def open_capture(source, cam):
+    """Mở video / rtsp / webcam. Webcam (số): xin MJPG (nén trên cam, đỡ băng thông USB) + width / height / fps theo
+    config camera. Windows dùng Media Foundation (DirectShow của bản opencv-python 4.13 không mở được theo chỉ số).
+    FPS webcam thấp (5-15) thường do phòng tối: cam tự kéo dài thời gian phơi sáng -> xem 'chờ cam' trên dashboard."""
+    import platform
+    import cv2
+    source = str(source)
+    if not source.isdigit():
+        return cv2.VideoCapture(source)
+    backends = ([cv2.CAP_MSMF] if platform.system() == "Windows" else []) + [cv2.CAP_ANY]
+    for be in backends:
+        cap = cv2.VideoCapture(int(source), be)
+        if not cap.isOpened():
+            continue
+        if cam.get("mjpg", True):
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, cam.get("width", 1280))
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cam.get("height", 720))
+        cap.set(cv2.CAP_PROP_FPS, cam.get("fps", 30))
+        if cap.read()[0]:
+            return cap
+        cap.release()
+    return cv2.VideoCapture(int(source))
+
+
 def prefer_engine(path):
     """x.pt có x.engine bên cạnh (TensorRT, export trên chính máy này: yolo export format=engine half=True) -> dùng .engine.
     .engine không vào git (mỗi GPU phải export riêng) -> máy khác không có thì vẫn chạy .pt."""

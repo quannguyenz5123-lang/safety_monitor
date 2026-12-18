@@ -4,7 +4,7 @@
 source: "0"                      # 0 = webcam, đường dẫn video, rtsp://...
 sources:                          # video chọn được trên dashboard (ô Video dưới khung camera)
   dirs: [data/clips, "D:/thesis_raw/sources/pexels", "D:/thesis_raw/site_monitor/demo_clips/pexels", "D:/thesis_raw/site_monitor/demo_clips/commons_vehicles"]   # thư mục không có thì bỏ qua
-camera: {width: 1280, height: 720}   # chỉ áp dụng cho webcam
+camera: {width: 1280, height: 720, fps: 30, mjpg: true}   # chỉ áp dụng cho webcam; mjpg: nén trên cam (webcam 2K/1080p qua USB mới đạt 30 fps); model chỉ dùng 640/960 nên 720p là đủ
 
 # Bật/tắt từng phần. Phần đang làm dở để false; làm xong thì bật (README mục "Trạng thái").
 #   pose=false: phát hiện người bằng detector thường (pose.detector), điểm chân = giữa cạnh dưới box.

@@ -358,7 +358,7 @@ const I18N = {
   vi: {
     brand: "Giám sát an toàn", brand_sub: "PPE · vùng cấm · té ngã · phương tiện",
     clear: "AN TOÀN", alert: "CẢNH BÁO", connecting: "Đang kết nối…", live_conn: "Trực tiếp", lost: "Mất kết nối, đang thử lại…",
-    sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)", view_only: "Chỉ xem", clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
+    sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)", perf_read: "chờ cam", perf_proc: "xử lý", view_only: "Chỉ xem", clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
     settings: "Cài đặt", checks: "Kiểm tra", chk_zone: "Vùng cấm", always_on: "luôn bật", chk_ppe: "Thiếu PPE",
     needs_pose: "cần pose", chk_fall: "Té ngã", beta: "bản thử", chk_veh: "Gần phương tiện",
     ppe_model: "Mô hình PPE", required: "Mục PPE bắt buộc", thresholds: "Ngưỡng", thr_ppe: "Conf box PPE",
@@ -397,7 +397,7 @@ const I18N = {
   en: {
     brand: "Safety Monitor", brand_sub: "PPE · zones · falls · vehicles",
     clear: "ALL CLEAR", alert: "ALERT", connecting: "Connecting…", live_conn: "Live", lost: "Disconnected, retrying…",
-    sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)", view_only: "View only", clear_tip: "Clear list: hide finished alerts, restart the count (CSV keeps everything)",
+    sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)", perf_read: "cam wait", perf_proc: "proc", view_only: "View only", clear_tip: "Clear list: hide finished alerts, restart the count (CSV keeps everything)",
     settings: "Settings", checks: "Checks", chk_zone: "Restricted zone", always_on: "always on", chk_ppe: "Missing PPE",
     needs_pose: "needs pose", chk_fall: "Fall", beta: "beta", chk_veh: "Near vehicle",
     ppe_model: "PPE model", required: "Required PPE", thresholds: "Thresholds", thr_ppe: "PPE box conf",
@@ -543,7 +543,8 @@ function renderStatus(s) {
   $("s-alert").textContent = alert ? s.active.map(a => `#${a.id} ${short(a)}`).join(", ") : T("no_viol");
   $("k-alert").className = "card kpi " + (alert ? "hot" : "ok");
   $("k-pill").className = "pill " + (alert ? "danger" : "ok"); $("k-pill").textContent = alert ? T("pill_alert") : T("pill_ok");
-  $("perf").textContent = `${s.fps} FPS · ${s.frame_size[0]}×${s.frame_size[1]}`;
+  $("perf").textContent = `${s.fps} FPS · ${s.frame_size[0]}×${s.frame_size[1]}`
+    + (s.read_ms != null ? ` · ${T("perf_read")} ${Math.round(s.read_ms)} ms · ${T("perf_proc")} ${Math.round(s.latency_ms)} ms` : "");
   $("state").className = "state " + (alert ? "alert" : "clear");
   $("state-ic").setAttribute("href", alert ? "#i-shield" : "#i-check");
   $("state-t").textContent = alert ? T("alert") : T("clear");
