@@ -21,7 +21,9 @@ PART_KPTS = {"head": [0, 1, 2, 3, 4], "body": [5, 6, 11, 12], "hands": [9, 10], 
 PAIRED = {"hands", "feet"}
 MARGIN = {"head": 0.15, "body": 0.15, "hands": 0.5, "feet": 0.5}   # cổ tay/cổ chân nằm ở mép box găng/giày
 CLASS_PART = {c: part for pos, neg, part in ITEMS.values() for c in (pos, neg)}
-LEGACY = {"vest": "hi_vis", "no_vest": "no_hi_vis"}                # checkpoint cũ trước khi đổi tên
+LEGACY = {"vest": "hi_vis", "no_vest": "no_hi_vis",                # checkpoint cũ trước khi đổi tên
+          "hard_hat": "helmet", "bare_head": "no_helmet",               # ppe9 (runs/v3)
+          "other_hat": "no_helmet"}                                     # mũ thường / nón, không phải mũ bảo hộ
 
 
 class PPEDetector:
@@ -29,10 +31,12 @@ class PPEDetector:
         self.weights = weights
         self.model = YOLO(weights)
         self.names = {i: LEGACY.get(n, n) for i, n in self.model.names.items()}
+        first = {}                          # nhiều lớp cùng tên sau LEGACY (bare_head, other_hat -> no_helmet): gộp 1 id
+        self.canon = np.array([first.setdefault(n, i) for i, n in sorted(self.names.items())], dtype=float)
         self.classes = set(self.names.values())
         self.imgsz, self.conf = imgsz, conf
         self.postproc = postproc            # chống box trùng (monitor/postproc.py)
-        self.opp = opposites(self.names, ITEMS)
+        self.opp = opposites({i: n for i, n in self.names.items() if self.canon[i] == i}, ITEMS)
 
     def __call__(self, frame):
         """-> list (tên_lớp, conf, [x1, y1, x2, y2])."""
@@ -40,6 +44,7 @@ class PPEDetector:
         if b is None or len(b) == 0:
             return []
         cls, cf, xy = b.cls.cpu().numpy(), b.conf.cpu().numpy(), b.xyxy.cpu().numpy()
+        cls = self.canon[cls.astype(int)]
         if self.postproc:
             k = postprocess(cls, cf, xy, self.opp)
             cls, cf, xy = cls[k], cf[k], xy[k]

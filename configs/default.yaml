@@ -44,6 +44,10 @@ ppe:
   show_all_runs: false
   models:
     - {run: R_26s_960,             label: "Khuyên dùng · YOLO26s 960"}
+    - {run: V3_tech_26s_960_all,   label: "v3 · YOLO26s 960 (zoom + rfs)"}   # v3 = ppe9: hard_hat/bare_head/other_hat -> mũ
+    - {run: V3_tech_26s_960,       label: "v3 · YOLO26s 960"}
+    - {run: V3_tech_26s_640_scale09, label: "v3 · YOLO26s 640 · nhanh"}
+    - {run: V3_tech_26n_960_all,   label: "v3 · YOLO26n 960 · nhẹ"}
     - {run: R_26s_p2_960,          label: "YOLO26s-P2 960 · người xa"}
     - {run: Q3v2_size_26m_640,     label: "YOLO26m 640"}
     - {run: Q1v2_arch_rtdetrl_640, label: "RT-DETR-l 640"}
