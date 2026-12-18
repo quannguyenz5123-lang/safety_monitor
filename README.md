@@ -16,7 +16,7 @@ no_glove, shoe, no_shoe`); repo này chỉ dùng file `best.pt` / `.onnx` của 
 | Pose estimation (keypoint) | **Đang làm**: chưa chốt model / chưa đánh giá | `features.pose: true` |
 | Thiếu PPE theo người | **Đang làm**: model PPE đang so sánh ở `ppe_detect`; gán theo keypoint mới là bản khung | `features.ppe: true` |
 | Té ngã | **Bản khung**: luật nghiêng thân, chưa thử trên video ngã thật | `features.fall: true` |
-| Model 2: phương tiện + cảnh báo người gần xe | **Tạm dùng model COCO** (ô tô, xe tải, xe buýt, xe máy); model máy móc công trường đang train riêng | `features.vehicle: true` |
+| Model 2: phương tiện + cảnh báo người gần xe | `models/vehicle.pt` = V1_vehicle s960 (8 lớp: máy xúc, xe ben, xe xúc lật, xe ủi, máy khoan, xe nâng, ô tô, xe cẩu; mAP50-95 0,542). Chưa có file thì tạm dùng model COCO | `features.vehicle: true` |
 
 Mặc định chỉ chạy vùng cấm: detector thường (`pose.detector`, yolo11n như bản zone-monitor), điểm chân = giữa cạnh
 dưới box. Bật `ppe` hoặc `fall` thì pose tự bật theo (cần keypoint). Bật thử không cần sửa file mặc định:
@@ -178,8 +178,14 @@ kiện đúng đủ `enter_s` giây với tỉ lệ frame đúng ≥ `ratio`, t�
   dưới có điểm chân đúng mép ảnh, còn vùng vẽ tay thường hụt mép vài px → trước đây báo chập chờn.
   Hướng dẫn chạy có hình (cho người dùng / buổi demo): `docs/HUONG_DAN_CHAY.docx`.
 - **Gần phương tiện** (model 2, `monitor/vehicles.py`): điểm chân nằm trong box xe nới thêm `rules.vehicle.margin`
-  (30% mỗi cạnh). Model đặt ở `vehicle.weights`; có model công trường thì đổi sang `models/vehicle.pt` và `vehicle.classes: null`.
-  Hạn chế: người lái trong cabin cũng bị tính là "gần".
+  (30% mỗi cạnh). Model ở `vehicle.weights` (`models/vehicle.pt`, có `models/vehicle.engine` thì dùng TensorRT).
+  - **Theo dõi xe qua frame** (ghép IoU, nhãn `V1`, `V2`… trên video): box dời / đổi cỡ > `move_on` (0,12 chiều cao xe
+    mỗi giây) là **đang chạy** (cả máy xúc quay cần), < `move_off` là đứng yên. Gần xe đang chạy = **cảnh báo đỏ**;
+    gần xe đứng yên = **mức nhẹ** (thẻ vàng, "(đứng yên)"), chỉ ghi nhận.
+  - **Người lái / ngồi trên xe** không bị báo: box người nằm ≥ 70% trong box xe và điểm chân cao hơn đáy box xe > 25%
+    chiều cao xe (không đứng dưới đất), hoặc tư thế ngồi từ keypoint (`monitor/posture.py: is_seated`, nếu có).
+  - Hạn chế: "gần" là **gần trong ảnh**, chưa phải mét (cần hiệu chỉnh mặt đất / homography mới đổi ra khoảng cách
+    thật). Máy xúc đang đào tại chỗ (cần chuyển động) cũng tính là "đang chạy".
 - **Té ngã**: thân nghiêng > `torso_deg` (60°) so với phương đứng **và** khung keypoint rộng hơn cao (cúi nhặt đồ
   không bị tính vì chân vẫn đứng). Hạn chế: người nằm dọc hướng nhìn camera khó phát hiện.
 

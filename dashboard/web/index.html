@@ -177,6 +177,7 @@
   .ev + .ev { margin-top:4px; }
   .ev:hover { background:var(--surface2); border-color:var(--line); }
   .ev.active { box-shadow:inset 3px 0 0 var(--red); border-radius:4px 10px 10px 4px; }
+  .ev.active.minor { box-shadow:inset 3px 0 0 var(--amber); }
   .ev.new { animation:flash 1.4s; } @keyframes flash { from { background:var(--red-bg) } }
   .thumb { position:relative; width:112px; aspect-ratio:16/9; border-radius:7px; overflow:hidden; flex:none;
            background:#0B1220; cursor:zoom-in; }
@@ -381,7 +382,7 @@ const I18N = {
     ppe_t: { no_helmet: "Không đội mũ bảo hộ", no_hi_vis: "Không mặc áo phản quang", no_glove: "Không đeo găng tay", no_shoe: "Không mang giày kín" },
     ppe_s: { no_helmet: "không mũ", no_hi_vis: "không áo PQ", no_glove: "tay trần", no_shoe: "chân hở" },
     zone_t: z => `Vào vùng cấm ${z}`, zone_s: z => `trong ${z}`, fall_t: "Phát hiện té ngã", fall_s: "té ngã",
-    veh_t: v => `Ở gần ${v}`, veh_s: v => `gần ${v}`, fall_tag: "TÉ NGÃ", veh_tag: "XE",
+    veh_t: v => `Ở gần ${v}`, veh_idle: " (đứng yên)", veh_s: v => `gần ${v}`, fall_tag: "TÉ NGÃ", veh_tag: "XE",
     zfree: "trống", zin: n => `có ${n} người`, no_zone: "Chưa có vùng — bấm <b>Vẽ vùng cấm</b> để vẽ", no_zone_v: "Chưa có vùng cấm",
     on: "bật", off: "tắt", fall_w: "té ngã", veh_w: "phương tiện", no_zone_s: "chưa có vùng",
     dirty: "Chưa áp dụng", applying: "Đang áp dụng…", applied: "Đã áp dụng ✓", save_err: "Lưu vùng lỗi: ",
@@ -420,7 +421,7 @@ const I18N = {
     ppe_t: { no_helmet: "No hard hat", no_hi_vis: "No hi-vis vest", no_glove: "No gloves", no_shoe: "No closed shoes" },
     ppe_s: { no_helmet: "no helmet", no_hi_vis: "no hi-vis", no_glove: "bare hand", no_shoe: "open shoes" },
     zone_t: z => `Entered zone ${z}`, zone_s: z => `in ${z}`, fall_t: "Fall detected", fall_s: "fall",
-    veh_t: v => `Near ${v}`, veh_s: v => `near ${v}`, fall_tag: "FALL", veh_tag: "VEH",
+    veh_t: v => `Near ${v}`, veh_idle: " (idle)", veh_s: v => `near ${v}`, fall_tag: "FALL", veh_tag: "VEH",
     zfree: "clear", zin: n => `${n} inside`, no_zone: "No zone yet — click <b>Draw zones</b>", no_zone_v: "No zone yet",
     on: "on", off: "off", fall_w: "fall", veh_w: "vehicle", no_zone_s: "no zone",
     dirty: "Not applied", applying: "Applying…", applied: "Applied ✓", save_err: "Save failed: ",
@@ -434,7 +435,9 @@ const I18N = {
 };
 let lang = localStorage.getItem("lang") || "vi";
 const T = k => I18N[lang][k] ?? I18N.vi[k];
-const vehName = v => (T("veh") || {})[v] || String(v).replace(/_/g, " ");
+const vehName = v => { const [c, idle] = String(v).split("~");   // "excavator~idle" = gần xe đứng yên (mức nhẹ)
+  return ((T("veh") || {})[c] || c.replace(/_/g, " ")) + (idle ? T("veh_idle") : ""); };
+const minor = e => e.type === "vehicle" && String(e.detail).endsWith("~idle");
 const ago = d => { const s = Math.max(0, (Date.now() - d) / 1000);
   return s < 5 ? T("now") : s < 60 ? T("s_ago")(Math.floor(s)) : s < 3600 ? T("m_ago")(Math.floor(s / 60)) : clock(d); };
 const dur = s => s < 60 ? T("sec")(s) : `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
@@ -472,7 +475,7 @@ function renderEvent(e, isNew) {
   let li = prev && prev._li || e._li;
   if (!li) { li = document.createElement("li"); list.prepend(li); }
   e._li = li;
-  li.className = "ev" + (e.ongoing ? " active" : "") + (isNew ? " new" : "");
+  li.className = "ev" + (e.ongoing ? " active" : "") + (isNew ? " new" : "") + (minor(e) ? " minor" : "");
   li.innerHTML = `
     <div class="thumb">${e.snapshot ? `<img src="${e.snapshot}" loading="lazy" alt="">` : ""}<span class="z">${esc(tagOf(e))}</span></div>
     <div class="body">

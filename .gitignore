@@ -3,6 +3,7 @@ models/*
 !models/ppe.pt
 !models/ppe_yolo26s_960.pt
 !models/yolo11n.pt
+!models/vehicle.pt
 !models/yolo26n-pose.pt
 # data/: sự kiện, ảnh, cài đặt là của từng máy; chỉ commit clip mẫu
 data/*

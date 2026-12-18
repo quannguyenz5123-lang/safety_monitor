@@ -50,13 +50,16 @@ ppe:
     - {run: V3_base_26s_640,     file: best_fp16.engine, label: "⚡ v3 · YOLO26s 640 · nhanh nhất"}
     - {run: R_26s_960,           label: "v2 · YOLO26s 960 (cũ, để so sánh)"}
 
-# Model 2: phương tiện / máy móc công trường. Tạm dùng model COCO (car, truck, bus, motorcycle);
-# có model train riêng (phiên "Model 2") thì đổi weights -> models/vehicle.pt và classes: null (lấy mọi lớp).
+# Model 2: phương tiện / máy móc công trường. models/vehicle.pt = V1_vehicle (8 lớp: excavator, dump_truck,
+# wheel_loader, bulldozer, drill_rig, forklift, car, crane), classes: null = mọi lớp; có models/vehicle.engine thì dùng.
+# Chưa có models/vehicle.pt -> tạm dùng model COCO (fallback_*).
 vehicle:
-  weights: models/yolo11n.pt
-  classes: [car, truck, bus, motorcycle]
-  imgsz: 640
+  weights: models/vehicle.pt
+  classes: null
+  imgsz: 960
   conf: 0.35
+  fallback_weights: models/yolo11n.pt
+  fallback_classes: [car, truck, bus, motorcycle]
 
 # Luật chống nhấp nháy (rules.py: Debouncer), theo giây:
 #   bật sự kiện khi điều kiện đúng đã >= enter_s giây và tỉ lệ frame đúng trong enter_s giây gần nhất >= ratio;
@@ -65,7 +68,9 @@ rules:
   ppe:  {enter_s: 1.0, exit_s: 10.0, ratio: 0.6, clear_s: 2.0}   # 10 s: người khuất thân / ngả sát camera vẫn giữ 1 sự kiện; clear_s: 2 s gần nhất đa số frame đã mặc -> tắt ngay
   zone: {enter_s: 0.0, exit_s: 2.0, ratio: 0.5, tol: 0.02}   # tol: điểm chân ngoài cạnh vùng <= 2% chiều cao khung vẫn tính trong (người bị cắt ở mép ảnh)
   fall: {enter_s: 1.0, exit_s: 2.0, ratio: 0.7, torso_deg: 60, aspect: 1.0}
-  vehicle: {enter_s: 0.5, exit_s: 2.0, ratio: 0.6, margin: 0.3}   # margin: nới box xe 30% mỗi cạnh = vùng "gần xe"
+  # margin: nới box xe 30% mỗi cạnh = vùng "gần xe" (gần trong ảnh, chưa phải mét). move_on / move_off: xe "đang chạy"
+  # khi box dời / đổi cỡ > 0.12 chiều cao xe mỗi giây, hết chạy khi < 0.06. Người gần xe chạy: đỏ; xe đứng yên: mức nhẹ.
+  vehicle: {enter_s: 0.5, exit_s: 2.0, ratio: 0.6, margin: 0.3, move_on: 0.12, move_off: 0.06}
 
 data:
   zones: data/zones.json          # vùng cấm, toạ độ chuẩn hoá 0..1

@@ -167,8 +167,8 @@ class Worker(threading.Thread):
                       "t_s": round(t, 2), "fps": round(self.eng.fps, 1), "latency_ms": round(self.eng.latency_ms, 1),
                       "read_ms": round(self.read_ms, 1), "cam_fps": round(self.src_fps, 1),
                       "n_people": len(res["persons"]), "n_vehicles": len(res["vehicles"]),
-                      "vehicles": [{"cls": c, "conf": round(cf, 2), "box": [round(v) for v in b]}
-                                   for c, cf, b in res["vehicles"]],
+                      "vehicles": [{"id": v["id"], "cls": v["cls"], "conf": round(v["conf"], 2), "moving": v["moving"],
+                                    "box": [round(x) for x in v["box"]]} for v in res.get("vtracks", [])],
                       "active": self.eng.active(res["persons"]),
                       "people": [person_summary(p) for p in res["persons"]],
                       "total_ids": len(self.eng.seen_ids), "events_total": self.store.count_since(self.store.session_start),

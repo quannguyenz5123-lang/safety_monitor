@@ -13,7 +13,12 @@ from .draw import LABEL, PPE_COLORS, _label, draw
 from .events import EventStore
 from .ppe import ITEMS, LabelSmoother, PPEDetector, assign, has_head, item_state, limb_filter
 from .rules import Debouncer, foot_point, is_lying
-from .vehicles import VehicleDetector, near_vehicle
+from .vehicles import IDLE_SUFFIX, VehicleDetector, VehicleTracker, is_driver, near_vehicle
+
+try:                                    # tư thế ngồi từ keypoint (gập gối) – hàm của session pose, có thì dùng
+    from .posture import is_seated
+except ImportError:
+    is_seated = None
 from .zones import draw_zones, zone_of
 
 KINDS = ("ppe", "zone", "fall", "vehicle")
@@ -24,7 +29,9 @@ class Engine:
         pc, qc = cfg["pose"], cfg["ppe"]
         self.pc, self.qc, self.kc = dict(pc), dict(qc), pc["kpt_conf"]
         self.vc = dict(cfg.get("vehicle", {}))
-        self.veh, self._veh_dets = None, []
+        self.veh, self._veh_dets, self._vtracks = None, [], []
+        vr = cfg["rules"].get("vehicle", {})
+        self.vtrack = VehicleTracker(move_on=vr.get("move_on", 0.12), move_off=vr.get("move_off", 0.06))
         self.veh_margin = cfg["rules"].get("vehicle", {}).get("margin", 0.3)
         self.tracker = str(resolve(pc["tracker"]))
         self.ppe_every = max(1, int(qc.get("every", 1)))
@@ -69,8 +76,11 @@ class Engine:
                 self.vc["conf"] = float(vehicle_conf)
             veh = self.veh
             if feat["vehicle"] and veh is None:
-                veh = VehicleDetector(model_path(self.vc.get("weights", "yolo11n.pt")), self.vc.get("classes"),
-                                      self.vc.get("imgsz", 640), self.vc.get("conf", 0.35))
+                w, cls, sz = model_path(self.vc.get("weights", "yolo11n.pt")), self.vc.get("classes"), self.vc.get("imgsz", 640)
+                if not resolve(w).exists() and self.vc.get("fallback_weights"):   # chưa có models/vehicle.pt
+                    w, cls, sz = model_path(self.vc["fallback_weights"]), self.vc.get("fallback_classes"), 640
+                    print(f"[warn] Chưa có {self.vc.get('weights')} -> tạm dùng {w} (COCO)")
+                veh = VehicleDetector(prefer_engine(w), cls, sz, self.vc.get("conf", 0.35))
             if veh:
                 veh.conf = self.vc.get("conf", 0.35)
             pose = self.pose
@@ -93,7 +103,7 @@ class Engine:
             self.pose, self._pose_kind, self.ppe, self.required, self.feat = pose, kind, ppe, req, feat
             self.veh = veh
             if not feat["vehicle"]:
-                self._veh_dets = []
+                self._veh_dets, self._vtracks = [], []
             if not feat["ppe"]:
                 self._ppe_dets = []
 
@@ -132,7 +142,9 @@ class Engine:
             self._ppe_dets = ppe(frame)
         if veh and self._n % self.ppe_every == 0:   # model 2 chạy cùng nhịp với PPE
             self._veh_dets = veh(frame)
+            self._vtracks = self.vtrack.update(t, self._veh_dets)
         vdets = self._veh_dets if veh else []
+        vtracks = self._vtracks if veh else []
         self._n += 1
         dets = limb_filter(persons, self._ppe_dets, self.kc) if ppe and self.qc.get("limb_filter", True) \
             else (self._ppe_dets if ppe else [])
@@ -161,9 +173,14 @@ class Engine:
             for zi in range(len(zones)):
                 obs["zone"][(tid, f"Z{zi + 1}")] = z == zi
             if veh:
-                near = near_vehicle(p["foot"], vdets, self.veh_margin)
-                for cls in {d[0] for d in vdets}:
-                    obs["vehicle"][(tid, cls)] = near == cls
+                seated = is_seated(p["kpts"]) if is_seated else False
+                drives = {tr["id"] for tr in vtracks if is_driver(p["box"], p["foot"], tr["box"], seated=seated)}
+                p["driver"] = bool(drives)
+                near = near_vehicle(p["foot"], vtracks, self.veh_margin, skip=drives)
+                hit = None if near is None else near["cls"] + ("" if near["moving"] else IDLE_SUFFIX)
+                for cls in {tr["cls"] for tr in vtracks}:      # xe đang chạy -> đỏ; đứng yên -> mức nhẹ (~idle)
+                    for d in (cls, cls + IDLE_SUFFIX):
+                        obs["vehicle"][(tid, d)] = hit == d
             ly = None if big or not feat["fall"] else is_lying(p, self.kc, **self.fall_cfg)
             if ly is not None:
                 obs["fall"][(tid, "fall")] = ly
@@ -198,7 +215,7 @@ class Engine:
             ids = {id(d[2]) for d in shown}       # assign() tạo tuple mới, box giữ nguyên object
             shown += [d for d in dets if id(d[2]) not in ids and d[1] >= uc]
         held = {id(p["slots"][k][2]) for p in persons for k in p.get("held", ())}
-        res = {"held": held, "persons": persons, "ppe_dets": shown if ppe else [], "vehicles": vdets, "hot_zones": hot, "fps": self.fps}
+        res = {"held": held, "persons": persons, "ppe_dets": shown if ppe else [], "vehicles": vdets, "vtracks": vtracks, "hot_zones": hot, "fps": self.fps}
         clean = frame.copy() if started else None      # ảnh sự kiện vẽ trên frame sạch (chỉ người vi phạm)
         draw(frame, res, zones, self.kc)
         res["started"], res["ended"] = self._record(clean, t, started, ended, persons)
@@ -257,7 +274,8 @@ class Engine:
         self.zones = []
         self.seen_ids = set()
         self.smooth.reset()
-        self._ppe_dets, self._veh_dets = [], []
+        self._ppe_dets, self._veh_dets, self._vtracks = [], [], []
+        self.vtrack.reset()
         pred = getattr(self.pose, "predictor", None)
         for tr in getattr(pred, "trackers", None) or []:
             tr.reset()

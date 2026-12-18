@@ -10,7 +10,7 @@ PPE_COLORS = {"helmet": (60, 180, 60), "hi_vis": (170, 170, 30), "glove": (200, 
 SKELETON = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14),
             (14, 16), (0, 1), (0, 2), (1, 3), (2, 4)]
 LABEL = {"ppe": lambda d: d.upper(), "zone": lambda d: f"IN {d}", "fall": lambda d: "FALL",
-         "vehicle": lambda d: f"NEAR {d.upper()}"}
+         "vehicle": lambda d: f"NEAR {d.split('~')[0].upper()}" + (" (IDLE)" if d.endswith("~idle") else "")}
 VEHICLE_COLOR = (200, 80, 160)   # tím (BGR)
 SHOW_PERSON = False   # box người + khung xương (pose chỉ chạy ngầm để gán PPE cho từng người); True để debug
 
@@ -25,16 +25,19 @@ def _label(img, text, x, y, color, scale=0.55):
 
 def draw(frame, res, zones, kpt_conf):
     draw_zones(frame, zones, res["hot_zones"])
-    for cls, conf, (x1, y1, x2, y2) in res.get("vehicles", []):
-        cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), VEHICLE_COLOR, 2)
-        _label(frame, f"{cls} {conf:.2f}", int(x1), int(y1), VEHICLE_COLOR, 0.5)
+    for tr in res.get("vtracks", []):         # xe đang chạy: viền dày + "chay"; đứng yên: viền mảnh
+        x1, y1, x2, y2 = map(int, tr["box"])
+        cv2.rectangle(frame, (x1, y1), (x2, y2), VEHICLE_COLOR, 3 if tr["moving"] else 1)
+        _label(frame, f"V{tr['id']} {tr['cls']} {tr['conf']:.2f}" + (" chay" if tr["moving"] else " dung"),
+               x1, y1, VEHICLE_COLOR, 0.5)
     for cls, conf, (x1, y1, x2, y2) in res["ppe_dets"]:
         cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), PPE_COLORS.get(cls, GRAY), 1)
     labels = []
     for p in res["persons"]:
         k = p["kpts"]
         x1, y1, x2, y2 = map(int, p["box"])
-        color = RED if p["alerts"] else ORANGE if p["pending"] else GREEN
+        serious = [1 for kind, d in p["alerts"] if not (kind == "vehicle" and d.endswith("~idle"))]  # gần xe đứng yên: nhẹ
+        color = RED if serious else ORANGE if p["alerts"] or p["pending"] else GREEN
         if SHOW_PERSON:
             for a, b in SKELETON:
                 if k[a, 2] >= kpt_conf and k[b, 2] >= kpt_conf:
