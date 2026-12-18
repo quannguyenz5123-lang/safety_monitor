@@ -46,15 +46,25 @@ def _run_entry(d, label=None, file="best.pt"):
             "imgsz": imgsz if isinstance(imgsz, int) else None}
 
 
+def _pick_entry(runs, m):
+    """Một dòng ppe.models. file: file khác best.pt trong weights/ của run, vd best_fp16.engine (TensorRT, chỉ chạy
+    trên GPU đã export); máy không có file đó -> dùng best.pt, nhãn bỏ dấu ⚡."""
+    d = runs.get(m.get("run"))
+    if d is None:
+        return None
+    f, label = m.get("file", "best.pt"), m.get("label")
+    if not (d / "weights" / f).exists():
+        f, label = "best.pt", label and label.replace("⚡", "").strip()
+    return _run_entry(d, label, f) if (d / "weights" / f).exists() else None
+
+
 def list_models(cfg):
     """-> list {id, label, map, kind}. id = đường dẫn truyền vào ppe.weights.
     Có ppe.models (danh sách {run, label}) -> chỉ hiện các model đó, đúng thứ tự, tên gọn; ppe.show_all_runs: true
     (hoặc không khai báo ppe.models) -> mọi file models/*.pt + mọi run đã xong, run tốt nhất (mAP ppe8 test) trước."""
     runs = _runs(cfg)
     pick = cfg["ppe"].get("models") or []
-    # file: file khác best.pt trong weights/ của run, vd best_fp16.engine (TensorRT, chỉ chạy trên GPU đã export)
-    out = [_run_entry(runs[m["run"]], m.get("label"), m.get("file", "best.pt")) for m in pick
-           if m.get("run") in runs and (runs[m["run"]] / "weights" / m.get("file", "best.pt")).exists()]
+    out = [e for e in (_pick_entry(runs, m) for m in pick) if e]
     if out and not cfg["ppe"].get("show_all_runs"):
         return out
     shown = {o["id"] for o in out}
