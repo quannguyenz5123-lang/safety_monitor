@@ -56,8 +56,8 @@ ppe:
 vehicle:
   weights: models/vehicle.pt
   classes: null
-  imgsz: 960
-  conf: 0.35
+  imgsz: 960       # engine build tĩnh 960x960: đừng đổi
+  conf: 0.3        # session phương tiện đề xuất (P lớp mạnh >= 0,79). crane R 0,14: gần như không bắt được
   fallback_weights: models/yolo11n.pt
   fallback_classes: [car, truck, bus, motorcycle]
 
