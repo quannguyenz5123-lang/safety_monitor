@@ -146,6 +146,14 @@ def iou(a, b):
     return i / u if u > 0 else 0.0
 
 
+def overlap_min(a, b):
+    """Phần giao / diện tích box nhỏ hơn: box ngón tay nằm lọt trong box cả bàn tay -> gần 1 (IoU thì thấp)."""
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    m = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+    return w * h / m if m > 0 else 0.0
+
+
 HEAD_KPTS = PART_KPTS["head"]
 
 
@@ -166,8 +174,9 @@ class LabelSmoother:
        thấy cổ tay / mặt khi detector PPE hụt). Chỗ được giữ ghi vào person['held'].
     Box giữ của frame hiện tại; nhãn đã ổn định cũng là đầu vào luật cảnh báo PPE."""
 
-    def __init__(self, window=1.0, window_body=2.0, margin=1.5, hold=3.0):
+    def __init__(self, window=1.0, window_body=2.0, margin=1.5, hold=3.0, box_alpha=0.5):
         self.window, self.window_body, self.margin, self.hold = window, window_body, margin, hold
+        self.box_alpha = box_alpha  # làm mượt toạ độ box: mới = a*box_frame + (1-a)*box_trước (bớt co giãn / giật)
         self.hist = {}            # (tid, chỗ) -> list (t, lớp, conf)
         self.shown = {}           # (tid, chỗ) -> lớp đang hiện
         self.last = {}            # (tid, chỗ) -> (t, lớp, conf, box, xy_neo)
@@ -200,6 +209,10 @@ class LabelSmoother:
                     best = cur                                  # chưa vượt đủ -> giữ nhãn cũ
                 self.shown[key] = best
                 n = sum(1 for e in h if e[1] == best)
+                prev = self.last.get(key)
+                if self.box_alpha < 1 and prev is not None and t - prev[0] <= 0.5 and iou(prev[3], box) > 0.3:
+                    a = self.box_alpha
+                    box = [a * q + (1 - a) * r for q, r in zip(box, prev[3])]
                 out[slot] = (best, score[best] / n, box)       # conf = TB conf của lớp thắng trong cửa sổ
                 self.last[key] = (t, best, out[slot][1], box, self._anchor(p, slot, kpt_conf))
             if self.hold > 0:                                   # chỗ bị che: giữ box cuối, bám theo keypoint
@@ -213,7 +226,7 @@ class LabelSmoother:
                     nb = [box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy]
                     part = CLASS_PART.get(cls)
                     # 1 bàn tay / bàn chân mà pose lật trái-phải giữa các frame -> cả 2 slot giữ cùng 1 box: bỏ bản trùng
-                    if any(CLASS_PART.get(o[0]) == part and iou(nb, o[2]) > 0.5 for o in out.values()):
+                    if any(CLASS_PART.get(o[0]) == part and overlap_min(nb, o[2]) > 0.3 for o in out.values()):
                         continue
                     out[slot] = (cls, conf, nb)
                     held.add(slot)
