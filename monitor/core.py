@@ -32,6 +32,7 @@ class Engine:
         vr = cfg["rules"].get("vehicle", {})
         self.vtrack = VehicleTracker(move_on=vr.get("move_on", 0.12), move_off=vr.get("move_off", 0.06))
         self.veh_margin = cfg["rules"].get("vehicle", {}).get("margin", 0.3)
+        self.veh_min_h = cfg["rules"].get("vehicle", {}).get("min_h", 0.0)   # tỉ lệ chiều cao khung
         self.tracker = str(resolve(pc["tracker"]))
         self.ppe_every = max(1, int(qc.get("every", 1)))
         self.lock = threading.Lock()
@@ -187,7 +188,8 @@ class Engine:
                     if 2 * sum(v) > len(v):
                         drives.add(tr["id"])
                 p["driver"] = bool(drives)
-                near = near_vehicle(p["foot"], vtracks, self.veh_margin, skip=drives)
+                near = near_vehicle(p["foot"], vtracks, self.veh_margin, skip=drives,
+                                    min_h=self.veh_min_h * self.h)
                 hit = None if near is None else near["cls"] + ("" if near["moving"] else IDLE_SUFFIX)
                 for cls in {tr["cls"] for tr in vtracks}:      # xe đang chạy -> đỏ; đứng yên -> mức nhẹ (~idle)
                     for d in (cls, cls + IDLE_SUFFIX):

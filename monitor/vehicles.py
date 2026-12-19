@@ -114,12 +114,13 @@ def is_driver(pbox, foot, vbox, inside=0.7, raised=0.25, seated=None):
     return foot[1] < vbox[3] - raised * (vbox[3] - vbox[1])
 
 
-def near_vehicle(pt, tracks, margin=0.3, skip=()):
+def near_vehicle(pt, tracks, margin=0.3, skip=(), min_h=0.0):
     """Track xe (conf cao nhất) mà điểm chân pt nằm trong box nới thêm margin × cạnh box; bỏ qua id trong skip
-    (xe mà người này đang lái). None nếu không gần xe nào."""
+    (xe mà người này đang lái) và xe có box cao < min_h pixel (xe xa: model n640 recall 0,47, box nhầm gấp đôi).
+    None nếu không gần xe nào."""
     best = None
     for tr in tracks:
-        if tr["id"] in skip:
+        if tr["id"] in skip or tr["box"][3] - tr["box"][1] < min_h:
             continue
         x1, y1, x2, y2 = tr["box"]
         dx, dy = (x2 - x1) * margin, (y2 - y1) * margin

@@ -56,7 +56,7 @@ ppe:
 vehicle:
   weights: models/vehicle.pt
   classes: null
-  imgsz: 960       # engine build tĩnh 960x960: đừng đổi
+  imgsz: 640       # V1_vehicle n640 (2026-12-19), engine tĩnh 640x640: đừng đổi. Dự phòng s960: weights models/vehicle_s960.pt + imgsz 960
   conf: 0.3        # session phương tiện đề xuất (P lớp mạnh >= 0,79). crane R 0,14: gần như không bắt được
   fallback_weights: models/yolo11n.pt
   fallback_classes: [car, truck, bus, motorcycle]
@@ -70,7 +70,7 @@ rules:
   fall: {enter_s: 1.0, exit_s: 2.0, ratio: 0.7, torso_deg: 60, aspect: 1.0}
   # margin: nới box xe 30% mỗi cạnh = vùng "gần xe" (gần trong ảnh, chưa phải mét). move_on / move_off: xe "đang chạy"
   # khi box dời / đổi cỡ > 0.12 chiều cao xe mỗi giây, hết chạy khi < 0.06. Người gần xe chạy: đỏ; xe đứng yên: mức nhẹ.
-  vehicle: {enter_s: 0.5, exit_s: 2.0, ratio: 0.6, margin: 0.3, move_on: 0.12, move_off: 0.06}
+  vehicle: {enter_s: 0.5, exit_s: 2.0, ratio: 0.6, margin: 0.3, min_h: 0.10, move_on: 0.12, move_off: 0.06}   # min_h: bỏ xe có box cao < 10% khung (xa: recall 0,47, box nhầm gấp đôi)
 
 data:
   zones: data/zones.json          # vùng cấm, toạ độ chuẩn hoá 0..1
