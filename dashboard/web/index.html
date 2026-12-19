@@ -193,6 +193,25 @@
   .empty svg { width:36px; height:36px; margin-bottom:8px; }
 
   /* ---------- phóng ảnh + thông báo nổi */
+  .mpick { width:100%; justify-content:space-between; text-align:left; }
+  .mpick-c { color:var(--mute); font-size:12px; flex:none; }
+  #mdlg { width:min(620px, 94vw); border:1px solid var(--line2); border-radius:12px; padding:16px; background:var(--surface);
+          color:var(--text); box-shadow:0 20px 60px rgba(0,0,0,.35); }
+  #mdlg::backdrop { background:rgba(0,0,0,.45); }
+  .mhead { display:flex; justify-content:space-between; align-items:center; font-size:15px; }
+  .mnote { color:var(--mute); font-size:12px; margin:6px 0 10px; }
+  .mlist { border:1px solid var(--line2); border-radius:8px; max-height:260px; overflow:auto; }
+  .mitem { display:flex; gap:10px; justify-content:space-between; align-items:center; padding:8px 10px; cursor:pointer;
+           border-bottom:1px solid var(--line); }
+  .mitem:last-child { border-bottom:0; } .mitem:hover { background:var(--surface2); }
+  .mitem.sel { background:var(--green); color:var(--on-accent); } .mitem.sel .mt { color:inherit; }
+  .mitem .mt { color:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .mopt { border:1px solid var(--line2); border-radius:8px; margin:12px 0 0; padding:8px 12px; }
+  .mopt legend { color:var(--mute); font-size:12px; padding:0 4px; }
+  .mrow { display:grid; grid-template-columns:130px repeat(3, 1fr); align-items:center; gap:6px; padding:4px 0; }
+  .mrow label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+  .mrow label.dis { opacity:.4; cursor:not-allowed; }
+  .mfoot { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
   .lb { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; place-items:center; z-index:20; cursor:zoom-out; }
   .lb.open { display:grid; } .lb img { max-width:92vw; max-height:86vh; border-radius:8px; }
   .lb p { color:#CBD5E1; text-align:center; margin:10px 0 0; }
@@ -256,7 +275,8 @@
     </div>
     <div class="sec" id="sec-model">
       <div class="sec-t" data-i18n="ppe_model">Mô hình PPE</div>
-      <select id="model" data-i18n-aria="ppe_model"></select>
+      <input type="hidden" id="model">
+      <button class="btn mpick" id="mpick" type="button"><span id="mpick-t">–</span><span class="mpick-c" data-i18n="m_change">Đổi…</span></button>
       <div class="minfo" id="minfo">–</div>
     </div>
     <div class="sec" id="sec-items">
@@ -345,6 +365,21 @@
   </aside>
 </main>
 
+<dialog id="mdlg" aria-labelledby="mdlg-t"><form method="dialog">
+  <div class="mhead"><b id="mdlg-t" data-i18n="m_title">Chọn mô hình PPE</b><button class="btn ghost" value="cancel" aria-label="close">✕</button></div>
+  <p class="mnote" data-i18n="m_note">Danh sách theo file có sẵn trên máy này: .pt và TensorRT engine trong thư mục weights.</p>
+  <div class="mlist" id="mlist" role="listbox"></div>
+  <fieldset class="mopt"><legend data-i18n="m_opts">Tuỳ chọn</legend>
+    <div class="mrow"><span data-i18n="m_prec">Độ chính xác</span>
+      <label><input type="radio" name="prec" value="fp32">FP32</label><label><input type="radio" name="prec" value="fp16">FP16</label>
+      <label><input type="radio" name="prec" value="int8">INT8</label></div>
+    <div class="mrow"><span data-i18n="m_rt">Thiết bị / runtime</span>
+      <label><input type="radio" name="rt" value="cpu">CPU</label><label><input type="radio" name="rt" value="gpu">GPU</label>
+      <label><input type="radio" name="rt" value="trt">TensorRT</label></div>
+  </fieldset>
+  <p class="mnote" id="mhint"></p>
+  <div class="mfoot"><button class="btn" value="cancel" data-i18n="m_cancel">Huỷ</button><button class="btn pri" id="mok" value="ok">OK</button></div>
+</form></dialog>
 <div class="lb" id="lb"><div><img id="lb-img" alt=""><p id="lb-cap"></p></div></div>
 <div id="toasts"></div>
 
@@ -362,7 +397,12 @@ const I18N = {
     sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)", perf_read: "chờ cam", perf_proc: "xử lý", view_only: "Chỉ xem", clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
     settings: "Cài đặt", checks: "Kiểm tra", chk_zone: "Vùng cấm", always_on: "luôn bật", chk_ppe: "Thiếu PPE",
     needs_pose: "cần pose", chk_fall: "Té ngã", beta: "bản thử", chk_veh: "Gần phương tiện",
-    ppe_model: "Mô hình PPE", required: "Mục PPE bắt buộc", thresholds: "Ngưỡng", thr_ppe: "Conf box PPE",
+    ppe_model: "Mô hình PPE", m_change: "Đổi…", m_title: "Chọn mô hình PPE", m_opts: "Tuỳ chọn", m_cancel: "Huỷ",
+    m_note: "Danh sách theo file có sẵn trên máy này: .pt và TensorRT engine trong thư mục weights.",
+    m_prec: "Độ chính xác", m_rt: "Thiết bị / runtime", m_nofile: "chưa có file", m_run: "Chạy",
+    m_hint: { cpu: "CPU chỉ FP32, chậm – để so sánh.", gpu: "GPU PyTorch. FP16 chỉ nhanh hơn trên GPU có tensor core (RTX, Jetson Orin); GTX 1660S đo được FP16 chậm hơn FP32 (16 so với 30 FPS).",
+              trt: "TensorRT: engine export riêng cho GPU này, nhanh nhất. INT8 nhanh hơn nữa nhưng có thể giảm độ chính xác.",
+              nogpu: "Máy không có GPU NVIDIA: chỉ chạy được CPU.", noeng: "Model này chưa export TensorRT trên máy này." }, required: "Mục PPE bắt buộc", thresholds: "Ngưỡng", thr_ppe: "Conf box PPE",
     thr_person: "Conf phát hiện người", thr_veh: "Conf phương tiện", apply: "Áp dụng",
     apply_note: "Đổi mô hình mất vài giây; ID người bắt đầu lại khi bật/tắt pose. Cài đặt được lưu, lần sau mở lại vẫn giữ.",
     legend: "Chú thích màu",
@@ -401,7 +441,12 @@ const I18N = {
     sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)", perf_read: "cam wait", perf_proc: "proc", view_only: "View only", clear_tip: "Clear list: hide finished alerts, restart the count (CSV keeps everything)",
     settings: "Settings", checks: "Checks", chk_zone: "Restricted zone", always_on: "always on", chk_ppe: "Missing PPE",
     needs_pose: "needs pose", chk_fall: "Fall", beta: "beta", chk_veh: "Near vehicle",
-    ppe_model: "PPE model", required: "Required PPE", thresholds: "Thresholds", thr_ppe: "PPE box conf",
+    ppe_model: "PPE model", m_change: "Change…", m_title: "Select PPE model", m_opts: "Options", m_cancel: "Cancel",
+    m_note: "Options reflect the .pt and TensorRT engine files available on this machine.",
+    m_prec: "Precision", m_rt: "Device / runtime", m_nofile: "no files found", m_run: "Runs on",
+    m_hint: { cpu: "CPU is FP32 only and slow – for comparison.", gpu: "PyTorch GPU. FP16 only helps on GPUs with tensor cores (RTX, Jetson Orin); on a GTX 1660S FP16 measured slower than FP32 (16 vs 30 FPS).",
+              trt: "TensorRT: engine built for this GPU, fastest. INT8 is faster still but may lose some accuracy.",
+              nogpu: "No NVIDIA GPU on this machine: CPU only.", noeng: "This model has no TensorRT engine on this machine yet." }, required: "Required PPE", thresholds: "Thresholds", thr_ppe: "PPE box conf",
     thr_person: "Person conf", thr_veh: "Vehicle conf", apply: "Apply",
     apply_note: "Switching models takes a few seconds; person IDs restart when pose is toggled. Settings are saved for next time.",
     legend: "Color legend",
@@ -582,20 +627,83 @@ function beep() {
 }
 
 // ---------------------------------------------------------------- cài đặt (model, ngưỡng, bật/tắt)
-let models = [], cur = null;
+let models = [], cur = null, gpu = null, pick = null;   // pick = {i, rt, prec}: lựa chọn trong hộp Chọn model
+const RT_L = { cpu: "CPU", gpu: "GPU", trt: "TensorRT" };
+function choice(m, rt, prec) {     // -> {weights, runtime} hoặc null nếu tổ hợp không chạy được trên máy này
+  const f = m.files || { pt: m.id };
+  if (rt === "cpu") return prec === "fp32" && f.pt ? { weights: f.pt, runtime: "cpu" } : null;
+  if (!gpu) return null;
+  if (rt === "gpu") return prec !== "int8" && f.pt ? { weights: f.pt, runtime: prec === "fp16" ? "gpu_fp16" : "gpu" } : null;
+  const e = prec === "fp32" ? null : f["trt_" + prec];
+  return e ? { weights: e, runtime: "trt" } : null;
+}
+function fromWeights(path, runtime) {   // file + runtime đang chạy -> {i, rt, prec}
+  const i = models.findIndex(m => Object.values(m.files || { pt: m.id }).includes(path) || m.id === path);
+  if (/\.engine$/.test(path || "")) return { i, rt: "trt", prec: /int8/i.test(path) ? "int8" : "fp16" };
+  return { i, rt: runtime === "cpu" ? "cpu" : "gpu", prec: runtime === "gpu_fp16" ? "fp16" : "fp32" };
+}
+const runName = p => `${RT_L[p.rt]} ${p.prec.toUpperCase()}`;
+function tags(m) {
+  const f = m.files || { pt: m.id }, trt = ["fp16", "int8"].filter(k => f["trt_" + k]);
+  if (!f.pt && !trt.length) return `[${T("m_nofile")}]`;
+  return `[PT${f.pt ? " ✓" : " –"}, TRT: ${trt.length ? trt.join(",") : "–"}]` +
+         `${m.map != null ? ` · ${m.map}` : ""} · ${m.imgsz || 640}`;
+}
+function drawDlg() {
+  $("mlist").innerHTML = models.map((m, i) =>
+    `<div class="mitem${i === pick.i ? " sel" : ""}" role="option" aria-selected="${i === pick.i}" data-i="${i}">
+       <span>${esc(m.label)}</span><span class="mt">${esc(tags(m))}</span></div>`).join("");
+  $("mlist").querySelectorAll(".mitem").forEach(el => el.onclick = () => { pick.i = +el.dataset.i; fixPick(); drawDlg(); });
+  const m = models[pick.i];
+  for (const r of document.querySelectorAll('#mdlg input[name="rt"]')) {
+    const ok = m && ["fp32", "fp16", "int8"].some(p => choice(m, r.value, p));
+    r.disabled = !ok; r.parentElement.classList.toggle("dis", !ok); r.checked = r.value === pick.rt;
+  }
+  for (const r of document.querySelectorAll('#mdlg input[name="prec"]')) {
+    const ok = m && !!choice(m, pick.rt, r.value);
+    r.disabled = !ok; r.parentElement.classList.toggle("dis", !ok); r.checked = r.value === pick.prec;
+  }
+  const h = T("m_hint"), f = m && (m.files || {});
+  $("mhint").textContent = !gpu ? h.nogpu : h[pick.rt] + (f && !(f.trt_fp16 || f.trt_int8) ? " " + h.noeng : "");
+  $("mok").disabled = !(m && choice(m, pick.rt, pick.prec));
+}
+function fixPick() {   // đổi model / runtime -> nhảy sang tổ hợp hợp lệ gần nhất (ưu tiên TensorRT FP16 > GPU FP16 > ...)
+  const m = models[pick.i]; if (!m) return;
+  if (choice(m, pick.rt, pick.prec)) return;
+  const prefs = [[pick.rt, "fp16"], [pick.rt, "fp32"], [pick.rt, "int8"], ["trt", "fp16"], ["gpu", "fp16"], ["gpu", "fp32"], ["cpu", "fp32"]];
+  const ok = prefs.find(([r, p]) => choice(m, r, p));
+  if (ok) [pick.rt, pick.prec] = ok;
+}
+document.querySelectorAll('#mdlg input[name="rt"]').forEach(r => r.onchange = () => { pick.rt = r.value; fixPick(); drawDlg(); });
+document.querySelectorAll('#mdlg input[name="prec"]').forEach(r => r.onchange = () => { pick.prec = r.value; drawDlg(); });
+let chosen = null;     // {weights, runtime, imgsz, label} đã bấm OK, chờ Áp dụng
+$("mpick").onclick = () => {
+  pick = chosen ? fromWeights(chosen.weights, chosen.runtime) : fromWeights(cur?.ppe_weights, cur?.ppe_runtime);
+  if (pick.i < 0) pick = { i: 0, rt: "trt", prec: "fp16" };
+  fixPick(); drawDlg(); $("mdlg").showModal();
+};
+$("mdlg").onclose = () => {
+  if ($("mdlg").returnValue !== "ok") return;
+  const m = models[pick.i], c = choice(m, pick.rt, pick.prec);
+  chosen = { ...c, imgsz: m.imgsz, label: m.label, name: runName(pick) };
+  $("model").value = c.weights; modelInfo(); markDirty();
+};
 const pct = v => Number(v).toFixed(2);
 function markDirty() { $("amsg").className = "msg dirty"; $("amsg").textContent = T("dirty"); syncEnabled(); }
 function syncEnabled() {
   const on = $("f-ppe").checked;
   for (const id of ["sec-model", "sec-items"]) $(id).style.opacity = on ? 1 : 0.5;
-  $("model").disabled = !on;
+  $("mpick").disabled = !on;
   document.querySelectorAll("#items input").forEach(c => c.disabled = !on || c.dataset.na === "1");
   $("vconf").disabled = !$("f-veh").checked;
 }
 function modelInfo() {
-  const m = models.find(x => x.id === $("model").value);
+  const p = chosen ? fromWeights(chosen.weights, chosen.runtime) : fromWeights($("model").value, cur?.ppe_runtime);
+  const m = models[p.i];
+  $("mpick-t").textContent = m ? `${m.label} · ${runName(p)}` : ($("model").value.split("/").pop() || "–");
   $("minfo").innerHTML = m
-    ? `<b>${esc(m.label)}</b><br>${T("map_l")}: <b>${m.map ?? "–"}</b><br>${T("imgsz_l")}: <b>${m.imgsz || cur?.ppe_imgsz || 640}</b>`
+    ? `${T("map_l")}: <b>${m.map ?? "–"}</b><br>${T("imgsz_l")}: <b>${m.imgsz || cur?.ppe_imgsz || 640}</b><br>` +
+      `${T("m_run")}: <b>${p.rt === "cpu" ? "CPU" : esc(gpu || "GPU")} (${runName(p)})</b>`
     : "–";
 }
 function renderSettings(s, keepInputs) {
@@ -621,22 +729,15 @@ function renderSettings(s, keepInputs) {
   $("vinfo").style.display = $("f-veh").checked ? "" : "none";
   $("vinfo").innerHTML = `${T("veh_model")}: <b>${esc(vm)}</b><br>${T("veh_classes")}: <b>${
     s.vehicle_classes ? s.vehicle_classes.map(vehName).join(", ") : T("all_classes")}</b>`;
-  const sel = $("model");
-  if (!keepInputs) {
-    if (s.ppe_weights && ![...sel.options].some(o => o.value === s.ppe_weights)) sel.add(new Option(s.ppe_weights, s.ppe_weights));
-    sel.value = s.ppe_weights || "";
-  }
+  if (!keepInputs) { $("model").value = s.ppe_weights || ""; chosen = null; }
   modelInfo(); syncEnabled();
 }
 async function loadSettings() {
   const [m, s] = await Promise.all([fetch("/api/models").then(r => r.json()), fetch("/api/settings").then(r => r.json())]);
-  models = m.models;
-  $("model").innerHTML = models.map(x =>
-    `<option value="${esc(x.id)}">${esc(x.label)}${x.map != null ? ` · ${x.map}` : ""}</option>`).join("");
+  models = m.models; gpu = m.gpu;
   renderSettings(s);
   $("amsg").className = "msg"; $("amsg").textContent = "";
 }
-$("model").onchange = () => { modelInfo(); markDirty(); };
 $("f-ppe").onchange = $("f-fall").onchange = markDirty;
 $("f-veh").onchange = () => { $("vinfo").style.display = $("f-veh").checked ? "" : "none"; markDirty(); };
 for (const [id, o] of [["pconf", "o-pconf"], ["hconf", "o-hconf"], ["vconf", "o-vconf"]])
@@ -647,13 +748,12 @@ function fillRange(id) {   // phần đã kéo của thanh trượt tô xanh (ap
 }
 $("apply").onclick = async () => {
   const ppe = $("f-ppe").checked, fall = $("f-fall").checked, vehicle = $("f-veh").checked;
-  const m = models.find(x => x.id === $("model").value);
   const body = {
     features: { ppe, fall, vehicle, pose: ppe || fall },
     ppe_conf: +$("pconf").value, person_conf: +$("hconf").value, vehicle_conf: +$("vconf").value,
     required: [...document.querySelectorAll("#items input:checked")].map(c => c.dataset.item),
   };
-  if (ppe && $("model").value) { body.ppe_weights = $("model").value; if (m && m.imgsz) body.ppe_imgsz = m.imgsz; }
+  if (ppe && chosen) { body.ppe_weights = chosen.weights; body.ppe_runtime = chosen.runtime; if (chosen.imgsz) body.ppe_imgsz = chosen.imgsz; }
   $("apply").disabled = true; $("amsg").className = "msg"; $("amsg").textContent = T("applying");
   try {
     const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },

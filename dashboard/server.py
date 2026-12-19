@@ -220,6 +220,7 @@ class SettingsIn(BaseModel):
     ppe_weights: str | None = None
     ppe_conf: float | None = None
     ppe_imgsz: int | None = None               # cỡ ảnh suy luận PPE (run train 960/1280 nên dùng đúng cỡ đó)
+    ppe_runtime: str | None = None             # file .pt: cpu / gpu / gpu_fp16 (file .engine luôn là TensorRT)
     person_conf: float | None = None
     vehicle_conf: float | None = None
     required: list[str] | None = None
@@ -380,7 +381,9 @@ def make_app(w: Worker, passwords=None):
 
     @app.get("/api/models")
     def models():
-        return {"models": list_models(w.cfg), "current": w.eng.qc.get("weights")}
+        import torch
+        gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+        return {"models": list_models(w.cfg), "current": w.eng.qc.get("weights"), "gpu": gpu}
 
     @app.get("/api/settings")
     def get_settings():
@@ -389,6 +392,8 @@ def make_app(w: Worker, passwords=None):
     @app.put("/api/settings")
     def put_settings(body: SettingsIn):
         s = body.model_dump(exclude_none=True)
+        if s.get("ppe_runtime") not in (None, "cpu", "gpu", "gpu_fp16", "trt"):
+            raise HTTPException(422, "ppe_runtime: cpu / gpu / gpu_fp16 / trt")
         if "ppe_imgsz" in s and not 320 <= s["ppe_imgsz"] <= 1920:
             raise HTTPException(422, "ppe_imgsz phải trong 320..1920")
         for k in ("ppe_conf", "person_conf", "vehicle_conf"):
@@ -399,7 +404,7 @@ def make_app(w: Worker, passwords=None):
         except (SystemExit, Exception) as e:     # model_path báo thiếu file bằng SystemExit
             raise HTTPException(422, f"Không áp dụng được: {e}")
         cur = w.eng.settings()
-        save_settings(w.settings_file, {k: cur[k] for k in ("features", "ppe_weights", "ppe_conf", "ppe_imgsz",
+        save_settings(w.settings_file, {k: cur[k] for k in ("features", "ppe_weights", "ppe_conf", "ppe_imgsz", "ppe_runtime",
                                                              "person_conf", "vehicle_conf", "required")})
         return get_settings()
 
@@ -476,7 +481,8 @@ def main():
     if saved and not (args.config or args.ppe):  # chạy mặc định -> dùng lại cài đặt đã đổi trên giao diện
         cfg["features"].update(saved.get("features", {}))
         cfg["ppe"].update({k: saved[s] for k, s in (("weights", "ppe_weights"), ("conf", "ppe_conf"),
-                                                     ("imgsz", "ppe_imgsz"), ("required", "required"))
+                                                     ("imgsz", "ppe_imgsz"), ("required", "required"),
+                                                     ("runtime", "ppe_runtime"))
                            if saved.get(s) is not None})
         if saved.get("person_conf") is not None:
             cfg["pose"]["conf"] = saved["person_conf"]

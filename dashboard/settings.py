@@ -35,12 +35,29 @@ def _runs(cfg):
     return out
 
 
+TRT = {"trt_fp16": ("best_fp16.engine", "best.engine"), "trt_int8": ("best_int8.engine",)}
+
+
+def _files(pt):
+    """Các file chạy được của 1 model: {pt, trt_fp16, trt_int8} (None = chưa export trên máy này).
+    Run: weights/best.pt + best_fp16.engine / best_int8.engine; file lẻ models/x.pt: models/x.engine (FP16)."""
+    pt = Path(pt)
+    if pt.name == "best.pt":
+        cand = {k: [pt.with_name(n) for n in v] for k, v in TRT.items()}
+    else:
+        cand = {"trt_fp16": [pt.with_suffix(".engine")], "trt_int8": [pt.with_name(pt.stem + "_int8.engine")]}
+    out = {"pt": pt.as_posix() if pt.exists() else None}
+    for k, v in cand.items():
+        out[k] = next((f.as_posix() for f in v if f.exists()), None)
+    return out
+
+
 def _run_entry(d, label=None, file="best.pt"):
     m = _read(d / EVAL_FILE).get("mAP50-95")
     ta = _read(d / "config.json").get("train_args", {})
     arch, imgsz = ta.get("model", ""), ta.get("imgsz")
     tag = d.name.split("_", 2)[-1]
-    return {"id": (d / "weights" / file).as_posix(),
+    return {"id": (d / "weights" / file).as_posix(), "files": _files(d / "weights" / "best.pt"),
             "label": label or (tag + (f"  ({Path(str(arch)).stem})" if arch else "")),
             "map": round(m, 3) if m is not None else None, "kind": "run",
             "imgsz": imgsz if isinstance(imgsz, int) else None}
@@ -73,6 +90,7 @@ def list_models(cfg):
         if not any(s in p.name for s in SKIP):
             m = re.search(r"_(\d{3,4})$", p.stem)      # vd models/ppe_yolo26s_960.pt -> imgsz 960
             rest.append({"id": p.relative_to(ROOT).as_posix(), "label": f"models/{p.name}", "map": None,
+                         "files": {**_files(p), "pt": p.relative_to(ROOT).as_posix()},
                          "kind": "file", "imgsz": int(m.group(1)) if m else None})
     rest += [e for e in (_run_entry(d) for d in runs.values()) if e["id"] not in shown]
     rest.sort(key=lambda r: (r["kind"] != "file", -(r["map"] or 0), r["label"]))

@@ -43,11 +43,11 @@ ppe:
   # Muốn thấy mọi run (cả v1, nhóm ablation): show_all_runs: true.
   show_all_runs: false
   models:
-    # file: best_fp16.engine = TensorRT FP16 (export trên GTX 1660S, chỉ chạy trên máy đó). Máy chưa có engine
-    # (laptop / Orin chưa export) -> tự dùng best.pt cùng run, nhãn bỏ "⚡".
-    - {run: V3_tech_26s_960_all, file: best_fp16.engine, label: "⚡ v3 · YOLO26s 960 · chính xác nhất"}
-    - {run: V3_tech_26n_960_all, file: best_fp16.engine, label: "⚡ v3 · YOLO26n 960 · nhẹ"}
-    - {run: V3_base_26s_640,     file: best_fp16.engine, label: "⚡ v3 · YOLO26s 640 · nhanh nhất"}
+    # file: file mặc định khi chọn model (best_fp16.engine = TensorRT FP16, export trên GTX 1660S, chỉ chạy trên máy đó;
+    # máy chưa có engine -> best.pt). Hộp "Chọn model" trên dashboard đổi được PT / TensorRT, CPU / GPU, FP32 / FP16.
+    - {run: V3_tech_26s_960_all, file: best_fp16.engine, label: "v3 · YOLO26s 960 · chính xác nhất"}
+    - {run: V3_tech_26n_960_all, file: best_fp16.engine, label: "v3 · YOLO26n 960 · nhẹ"}
+    - {run: V3_base_26s_640,     file: best_fp16.engine, label: "v3 · YOLO26s 640 · nhanh nhất"}
     - {run: R_26s_960,           label: "v2 · YOLO26s 960 (cũ, để so sánh)"}
 
 # Model 2: phương tiện / máy móc công trường. models/vehicle.pt = V1_vehicle (8 lớp: excavator, dump_truck,

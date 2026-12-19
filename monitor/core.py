@@ -7,6 +7,7 @@ from collections import deque
 
 import cv2
 import numpy as np
+import torch
 from ultralytics import YOLO
 
 from .config import model_path, prefer_engine, resolve
@@ -52,7 +53,7 @@ class Engine:
         self.fps = self.latency_ms = 0.0
         self._prev, self._n = None, 0
 
-    def configure(self, features=None, ppe_weights=None, ppe_conf=None, ppe_imgsz=None, person_conf=None,
+    def configure(self, features=None, ppe_weights=None, ppe_conf=None, ppe_imgsz=None, ppe_runtime=None, person_conf=None,
                   required=None, vehicle_conf=None):
         """Đổi cài đặt khi đang chạy (dashboard gọi từ thread khác). Model mới nạp xong mới gán vào self,
         nên thread xử lý không bao giờ thấy trạng thái dở. Sự kiện của phần bị tắt tự đóng sau exit_s."""
@@ -68,6 +69,8 @@ class Engine:
                 self.qc["imgsz"] = int(ppe_imgsz)
             if ppe_weights:
                 self.qc["weights"] = ppe_weights
+            if ppe_runtime:
+                self.qc["runtime"] = ppe_runtime
             if required is not None:
                 self.qc["required"] = list(required)
             if vehicle_conf is not None:
@@ -88,8 +91,11 @@ class Engine:
             ppe = self.ppe
             if feat["ppe"] and self.qc.get("weights"):
                 path = model_path(self.qc["weights"], required=True)
-                if ppe is None or ppe.weights != path:
-                    ppe = PPEDetector(path, self.qc["imgsz"], self.qc["conf"], self.qc.get("postproc", True))
+                rt = "trt" if path.endswith(".engine") else self.qc.get("runtime", "gpu")
+                if rt in ("gpu", "gpu_fp16") and not torch.cuda.is_available():   # máy không có GPU
+                    rt = "cpu"
+                if ppe is None or ppe.weights != path or ppe.runtime != rt:
+                    ppe = PPEDetector(path, self.qc["imgsz"], self.qc["conf"], self.qc.get("postproc", True), rt)
             if ppe:
                 ppe.conf, ppe.imgsz = self.qc["conf"], self.qc["imgsz"]
             req = []
@@ -108,7 +114,7 @@ class Engine:
     def settings(self):
         """Cài đặt hiện tại cho dashboard."""
         return {"features": dict(self.feat), "ppe_weights": self.qc.get("weights"), "ppe_conf": self.qc["conf"],
-                "ppe_imgsz": self.qc["imgsz"],
+                "ppe_imgsz": self.qc["imgsz"], "ppe_runtime": self.ppe.runtime if self.ppe else self.qc.get("runtime", "gpu"),
                 "vehicle_conf": self.vc.get("conf", 0.35),
                 "vehicle_model": str(self.vc.get("weights", "")), "vehicle_classes": self.vc.get("classes"),
                 "person_conf": self.pc["conf"], "required": list(self.qc.get("required", [])),

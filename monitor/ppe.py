@@ -27,9 +27,12 @@ LEGACY = {"vest": "hi_vis", "no_vest": "no_hi_vis",                # checkpoint 
 
 
 class PPEDetector:
-    def __init__(self, weights, imgsz=640, conf=0.35, postproc=True):
-        self.weights = weights
+    def __init__(self, weights, imgsz=640, conf=0.35, postproc=True, runtime="gpu"):
+        """runtime (file .pt): cpu (FP32) / gpu (FP32) / gpu_fp16. File .engine: TensorRT, độ chính xác cố định lúc export."""
+        self.weights, self.runtime = weights, runtime
         self.model = YOLO(weights)
+        trt = str(weights).endswith(".engine")
+        self.kw = {} if trt else {"device": "cpu"} if runtime == "cpu" else {"half": runtime == "gpu_fp16"}
         self.names = {i: LEGACY.get(n, n) for i, n in self.model.names.items()}
         first = {}                          # nhiều lớp cùng tên sau LEGACY (bare_head, other_hat -> no_helmet): gộp 1 id
         self.canon = np.array([first.setdefault(n, i) for i, n in sorted(self.names.items())], dtype=float)
@@ -40,7 +43,7 @@ class PPEDetector:
 
     def __call__(self, frame):
         """-> list (tên_lớp, conf, [x1, y1, x2, y2])."""
-        b = self.model.predict(frame, imgsz=self.imgsz, conf=self.conf, verbose=False)[0].boxes
+        b = self.model.predict(frame, imgsz=self.imgsz, conf=self.conf, verbose=False, **self.kw)[0].boxes
         if b is None or len(b) == 0:
             return []
         cls, cf, xy = b.cls.cpu().numpy(), b.conf.cpu().numpy(), b.xyxy.cpu().numpy()
