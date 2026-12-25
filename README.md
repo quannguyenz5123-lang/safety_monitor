@@ -1,11 +1,11 @@
 # Safety Monitor – giám sát an toàn lao động realtime
 
-Camera/video → **YOLO-pose** (người + 17 keypoint) + **ByteTrack** (ID người) → **model PPE 8 lớp** → gán PPE cho
+Camera/video → **YOLO-pose** (người + 17 keypoint) + **ByteTrack** (ID người) → **model PPE 9 lớp** → gán PPE cho
 từng người theo keypoint → luật: **thiếu PPE**, **vào vùng cấm**, **té ngã** → sự kiện (SQLite + ảnh chụp) →
 **dashboard web** (video có vẽ box, vẽ/sửa vùng cấm, danh sách vi phạm, API).
 
-Model PPE được train ở repo nghiên cứu riêng `ppe_detect` (lớp `helmet, no_helmet, hi_vis, no_hi_vis, glove,
-no_glove, shoe, no_shoe`); repo này chỉ dùng file `best.pt` / `.onnx` của nó.
+Model PPE được train ở repo nghiên cứu riêng `ppe_detect` (lớp `hard_hat, other_hat, bare_head, hi_vis,
+no_hi_vis, glove, no_glove, shoe, no_shoe`; `other_hat` và `bare_head` hiện riêng nhưng cùng tạo cảnh báo `no_helmet`); repo này chỉ dùng file `best.pt` / `.onnx` của nó.
 
 ## Trạng thái (2026-11-23)
 
@@ -16,7 +16,7 @@ no_glove, shoe, no_shoe`); repo này chỉ dùng file `best.pt` / `.onnx` của 
 | Pose estimation (keypoint) | **Đang làm**: chưa chốt model / chưa đánh giá | `features.pose: true` |
 | Thiếu PPE theo người | **Đang làm**: model PPE đang so sánh ở `ppe_detect`; gán theo keypoint mới là bản khung | `features.ppe: true` |
 | Té ngã | **Bản khung**: luật nghiêng thân, chưa thử trên video ngã thật | `features.fall: true` |
-| Model 2: phương tiện + cảnh báo người gần xe | `models/vehicle.pt` = V1_vehicle n640 (8 lớp: máy xúc, xe ben, xe xúc lật, xe ủi, máy khoan, xe nâng, ô tô, xe cẩu; 6,4 ms trên 1660S; bản s960 mAP50-95 0,542 để dự phòng ở `models/vehicle_s960.pt`). Chưa có file thì tạm dùng model COCO | `features.vehicle: true` |
+| Model 2: phương tiện + cảnh báo người gần xe | `models/vehicle.pt` = V1_vehicle n640 (8 lớp: máy xúc, xe ben, xe xúc lật, xe ủi, máy khoan, xe nâng, ô tô, xe cẩu; 6,4 ms trên 1660S; bản s960 mAP50-95 0,542 để dự phòng ở `models/vehicle_s960.pt`). Chưa có file thì tạm dùng model COCO | `features.vehicle: true` (không có nút trên dashboard) |
 
 Mặc định chỉ chạy vùng cấm: detector thường (`pose.detector`, yolo11n như bản zone-monitor), điểm chân = giữa cạnh
 dưới box. Bật `ppe` hoặc `fall` thì pose tự bật theo (cần keypoint). Bật thử không cần sửa file mặc định:
@@ -80,7 +80,7 @@ Dùng model PPE khác: `--ppe <đường_dẫn.pt|.onnx>` hoặc sửa `ppe.weig
      nhập **mật khẩu** in ở terminal (tên đăng nhập gõ gì cũng được; chính laptop chạy server không bị hỏi).
 3. Đợi model nạp (~10 s), trình duyệt tự mở dashboard. Terminal in địa chỉ (và địa chỉ LAN + mật khẩu nếu chọn
    "cả máy khác").
-4. Bật **Thiếu PPE / Té ngã / Gần phương tiện** ở cột **Cài đặt** → **Áp dụng**. Lần sau mở lại vẫn nhớ.
+4. Bật **Thiếu PPE / Té ngã** ở cột **Cài đặt** → **Áp dụng**. Lần sau mở lại vẫn nhớ.
 
 **Dừng**: **Shift+F5** (hoặc nút ■ đỏ trên thanh điều khiển). Chạy lại: **Ctrl+Shift+F5**. Quên dừng mà chạy
 lần nữa thì server báo *"Cổng 8080 đang bận"* ngay – dừng bản cũ trước.
@@ -207,9 +207,9 @@ Cột **Cài đặt** bên trái (giao diện tiếng Việt, cùng tông màu v
   xương ẩn (pose vẫn chạy ngầm để gán PPE cho từng người; `SHOW_PERSON = True` trong `monitor/draw.py` để hiện).
 - **Ảnh sự kiện** (cột Cảnh báo, bấm để phóng): cắt quanh người vi phạm trên frame sạch, chỉ vẽ người đó (box đỏ,
   `#ID IN Z1` / `#ID NO_HI_VIS`), box PPE của người đó và vùng cấm → biết ai vào vùng / thiếu PPE.
-- **Kiểm tra**: bật/tắt *Thiếu PPE*, *Té ngã*, *Gần phương tiện* (vùng cấm luôn bật). Bật PPE hoặc té ngã thì pose tự bật.
+- **Kiểm tra**: bật/tắt *Thiếu PPE*, *Té ngã* (vùng cấm luôn bật; model xe chỉ bật trong config bằng `features.vehicle: true`). Bật PPE hoặc té ngã thì pose tự bật.
 - **Mô hình PPE**: chọn file trong `models/` hoặc một run của `ppe_detect` (đọc từ `ppe.runs_dir`, xếp theo mAP50-95
-  ppe8 test). Run train ở 960/1280 tự dùng đúng cỡ ảnh đó khi suy luận.
+  ppe9 test, run cũ: ppe8 test). Run train ở 960/1280 tự dùng đúng cỡ ảnh đó khi suy luận.
 - **Mục PPE bắt buộc**: mũ, áo phản quang, găng tay, giày kín (mục model không có lớp thì bị khoá).
 - **Ngưỡng**: conf box PPE, conf phát hiện người, conf phương tiện.
 - Bấm **Áp dụng**: đổi ngay khi đang chạy (đổi model mất vài giây; bật/tắt pose thì ID người bắt đầu lại).
@@ -235,7 +235,7 @@ Tài liệu tự sinh tại `/docs`.
 | `GET /api/events/stream` | Server-Sent Events: `alarm_start`, `alarm_end`, `status` (mỗi 0,5 s) |
 | `GET /api/events/{id}/snapshot.jpg` | Ảnh lúc bắt đầu sự kiện |
 | `GET` / `PUT /api/zones` | Đọc / ghi vùng: `{"zones": [[[x, y], ...], ...]}` |
-| `GET /api/models` | Model PPE chọn được (`models/*.pt` + run trong `ppe.runs_dir`, kèm mAP ppe8 test, imgsz) |
+| `GET /api/models` | Model PPE chọn được (`models/*.pt` + run trong `ppe.runs_dir`, kèm mAP, imgsz) |
 | `GET` / `PUT /api/settings` | Bật/tắt PPE / té ngã, model PPE, ngưỡng, mục bắt buộc – đổi ngay khi đang chạy |
 | `GET /video` | Video MJPEG đã vẽ |
 

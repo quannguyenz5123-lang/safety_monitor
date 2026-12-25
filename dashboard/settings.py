@@ -5,7 +5,7 @@ from pathlib import Path
 
 from monitor.config import ROOT, resolve
 
-EVAL_FILE = "eval_ppe8_test.json"   # mAP50-95 hiển thị cạnh tên run (do eval.py của ppe_detect ghi)
+EVALS = (("ppe9", "eval_ppe9_test.json"), ("ppe8", "eval_ppe8_test.json"))   # mAP50-95 (eval.py của ppe_detect ghi)
 SKIP = ("pose", "yolo11n", "yolo26n.pt", "yolov8n")  # model người / pretrained trong models/, không phải model PPE
 
 
@@ -53,13 +53,13 @@ def _files(pt):
 
 
 def _run_entry(d, label=None, file="best.pt"):
-    m = _read(d / EVAL_FILE).get("mAP50-95")
+    test, m = next(((n, v) for n, f in EVALS if (v := _read(d / f).get("mAP50-95")) is not None), (None, None))
     ta = _read(d / "config.json").get("train_args", {})
     arch, imgsz = ta.get("model", ""), ta.get("imgsz")
     tag = d.name.split("_", 2)[-1]
     return {"id": (d / "weights" / file).as_posix(), "files": _files(d / "weights" / "best.pt"),
             "label": label or (tag + (f"  ({Path(str(arch)).stem})" if arch else "")),
-            "map": round(m, 3) if m is not None else None, "kind": "run",
+            "map": round(m, 3) if m is not None else None, "map_test": test, "kind": "run",
             "imgsz": imgsz if isinstance(imgsz, int) else None}
 
 
@@ -78,7 +78,7 @@ def _pick_entry(runs, m):
 def list_models(cfg):
     """-> list {id, label, map, kind}. id = đường dẫn truyền vào ppe.weights.
     Có ppe.models (danh sách {run, label}) -> chỉ hiện các model đó, đúng thứ tự, tên gọn; ppe.show_all_runs: true
-    (hoặc không khai báo ppe.models) -> mọi file models/*.pt + mọi run đã xong, run tốt nhất (mAP ppe8 test) trước."""
+    (hoặc không khai báo ppe.models) -> mọi file models/*.pt + mọi run đã xong, run tốt nhất (mAP) trước."""
     runs = _runs(cfg)
     pick = cfg["ppe"].get("models") or []
     out = [e for e in (_pick_entry(runs, m) for m in pick) if e]

@@ -12,7 +12,7 @@ API (JSON, tài liệu tự sinh: /docs):
   GET  /api/events/stream             Server-Sent Events: 'alarm_start', 'alarm_end', 'status' (mỗi 0,5 s)
   GET  /api/events/{id}/snapshot.jpg  ảnh lúc bắt đầu sự kiện
   GET  /api/zones | PUT /api/zones    vùng cấm, toạ độ chuẩn hoá 0..1: {"zones": [[[x, y], ...], ...]}
-  GET  /api/models                    model PPE chọn được (models/*.pt + run trong ppe.runs_dir, kèm mAP ppe8 test)
+  GET  /api/models                    model PPE chọn được (models/*.pt + run trong ppe.runs_dir, kèm mAP)
   GET  /api/settings | PUT ...        bật/tắt PPE / té ngã, model PPE, ngưỡng, mục PPE bắt buộc (đổi ngay khi đang chạy;
                                       lưu data/settings.json, dùng lại lần sau nếu chạy không có --config / --ppe)
   GET  /api/sources | PUT /api/source video chọn được (sources.dirs trong config) / đổi nguồn khi đang chạy:
@@ -216,7 +216,7 @@ class ZonesIn(BaseModel):
 
 
 class SettingsIn(BaseModel):
-    features: dict[str, bool] | None = None    # {"ppe": true, "fall": false, "vehicle": true}; pose tự bật khi cần
+    features: dict[str, bool] | None = None    # {"ppe": true, "fall": false}; pose tự bật khi cần
     ppe_weights: str | None = None
     ppe_conf: float | None = None
     ppe_imgsz: int | None = None               # cỡ ảnh suy luận PPE (run train 960/1280 nên dùng đúng cỡ đó)
@@ -387,7 +387,8 @@ def make_app(w: Worker, passwords=None):
 
     @app.get("/api/settings")
     def get_settings():
-        return {**w.eng.settings(), "legend": {k: hex_color(v) for k, v in PPE_COLORS.items()}}
+        s = w.eng.settings()
+        return {**s, "legend": {k: hex_color(v) for k, v in PPE_COLORS.items() if k in s["ppe_classes"]}}
 
     @app.put("/api/settings")
     def put_settings(body: SettingsIn):
@@ -399,6 +400,7 @@ def make_app(w: Worker, passwords=None):
         for k in ("ppe_conf", "person_conf", "vehicle_conf"):
             if k in s and not 0.01 <= s[k] <= 0.99:
                 raise HTTPException(422, f"{k} phải trong 0.01..0.99")
+        s.get("features", {}).pop("vehicle", None)   # model xe không bật/tắt từ giao diện, chỉ theo config
         try:
             w.eng.configure(**s)                 # nạp model mới (vài giây) rồi mới áp dụng
         except (SystemExit, Exception) as e:     # model_path báo thiếu file bằng SystemExit
@@ -479,7 +481,7 @@ def main():
     settings_file = resolve(cfg["data"].get("settings", "data/settings.json"))
     saved = load_settings(settings_file)
     if saved and not (args.config or args.ppe):  # chạy mặc định -> dùng lại cài đặt đã đổi trên giao diện
-        cfg["features"].update(saved.get("features", {}))
+        cfg["features"].update({k: v for k, v in saved.get("features", {}).items() if k != "vehicle"})   # xe: theo config
         cfg["ppe"].update({k: saved[s] for k, s in (("weights", "ppe_weights"), ("conf", "ppe_conf"),
                                                      ("imgsz", "ppe_imgsz"), ("required", "required"),
                                                      ("runtime", "ppe_runtime"))

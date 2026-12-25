@@ -1,4 +1,4 @@
-"""Model PPE (8 lớp từ repo ppe_detect) + gán box PPE cho từng người theo keypoint pose.
+"""Model PPE (9 lớp ppe9 từ repo ppe_detect; checkpoint 8 lớp cũ vẫn chạy) + gán box PPE cho từng người theo keypoint pose.
 
 Bộ phận -> keypoint COCO-17:  mũ ~ mũi/mắt/tai (0-4), áo ~ vai/hông (5, 6, 11, 12),
 găng ~ cổ tay (9, 10), giày ~ cổ chân (15, 16).
@@ -10,20 +10,23 @@ from ultralytics import YOLO
 
 from .postproc import opposites, postprocess
 
-# mục -> (lớp có, lớp không, bộ phận)
+# mục -> (lớp có, các lớp không, bộ phận). Đầu có 3 lớp: hard_hat đạt; other_hat (mũ thường / nón) và bare_head đều
+# là vi phạm "no_helmet" nhưng box giữ đúng tên lớp. no_helmet là lớp của model 8 lớp cũ (không phân biệt được).
 ITEMS = {
-    "helmet": ("helmet", "no_helmet", "head"),
-    "hi_vis": ("hi_vis", "no_hi_vis", "body"),
-    "glove": ("glove", "no_glove", "hands"),
-    "shoe": ("shoe", "no_shoe", "feet"),
+    "helmet": ("hard_hat", ("other_hat", "bare_head", "no_helmet"), "head"),
+    "hi_vis": ("hi_vis", ("no_hi_vis",), "body"),
+    "glove": ("glove", ("no_glove",), "hands"),
+    "shoe": ("shoe", ("no_shoe",), "feet"),
 }
 PART_KPTS = {"head": [0, 1, 2, 3, 4], "body": [5, 6, 11, 12], "hands": [9, 10], "feet": [15, 16]}
 PAIRED = {"hands", "feet"}
 MARGIN = {"head": 0.15, "body": 0.15, "hands": 0.5, "feet": 0.5}   # cổ tay/cổ chân nằm ở mép box găng/giày
-CLASS_PART = {c: part for pos, neg, part in ITEMS.values() for c in (pos, neg)}
+CLASS_PART = {c: part for pos, neg, part in ITEMS.values() for c in (pos, *neg)}
+POSITIVE = {pos for pos, _, _ in ITEMS.values()}
+VIOLATION = {c: "no_" + it for it, (_, neg, _) in ITEMS.items() for c in neg}   # lớp vi phạm -> mã cảnh báo
+PPE9 = ["hard_hat", "other_hat", "bare_head", "hi_vis", "no_hi_vis", "glove", "no_glove", "shoe", "no_shoe"]
 LEGACY = {"vest": "hi_vis", "no_vest": "no_hi_vis",                # checkpoint cũ trước khi đổi tên
-          "hard_hat": "helmet", "bare_head": "no_helmet",               # ppe9 (runs/v3)
-          "other_hat": "no_helmet"}                                     # mũ thường / nón, không phải mũ bảo hộ
+          "helmet": "hard_hat"}                                         # ppe8 -> tên ppe9 (runs/v3)
 
 
 class PPEDetector:
@@ -32,14 +35,12 @@ class PPEDetector:
         self.weights, self.runtime = weights, runtime
         self.model = YOLO(weights)
         trt = str(weights).endswith(".engine")
-        self.kw = {} if trt else {"device": "cpu"} if runtime == "cpu" else {"half": runtime == "gpu_fp16"}
+        self.kw = {} if trt else {"device": "cpu"} if runtime == "cpu" else {"half": True} if runtime == "gpu_fp16" else {}
         self.names = {i: LEGACY.get(n, n) for i, n in self.model.names.items()}
-        first = {}                          # nhiều lớp cùng tên sau LEGACY (bare_head, other_hat -> no_helmet): gộp 1 id
-        self.canon = np.array([first.setdefault(n, i) for i, n in sorted(self.names.items())], dtype=float)
         self.classes = set(self.names.values())
         self.imgsz, self.conf = imgsz, conf
         self.postproc = postproc            # chống box trùng (monitor/postproc.py)
-        self.opp = opposites({i: n for i, n in self.names.items() if self.canon[i] == i}, ITEMS)
+        self.opp = opposites(self.names, ITEMS)
 
     def __call__(self, frame):
         """-> list (tên_lớp, conf, [x1, y1, x2, y2])."""
@@ -47,7 +48,6 @@ class PPEDetector:
         if b is None or len(b) == 0:
             return []
         cls, cf, xy = b.cls.cpu().numpy(), b.conf.cpu().numpy(), b.xyxy.cpu().numpy()
-        cls = self.canon[cls.astype(int)]
         if self.postproc:
             k = postprocess(cls, cf, xy, self.opp)
             cls, cf, xy = cls[k], cf[k], xy[k]
@@ -132,11 +132,11 @@ def item_state(item, slots, person, kpt_conf, model_classes):
     Model không có lớp âm (sơ đồ nhãn chỉ dương) -> thấy bộ phận mà không có box dương = missing."""
     pos, neg, part = ITEMS[item]
     got = {s[0] for s in slots.values() if CLASS_PART.get(s[0]) == part}
-    if neg in got:
+    if got & set(neg):
         return "missing"
     if pos in got:
         return "ok"
-    if neg not in model_classes and any(i >= 0 for i, _ in anchors(person, part, kpt_conf)):
+    if not set(neg) & model_classes and any(i >= 0 for i, _ in anchors(person, part, kpt_conf)):
         return "missing"
     return None
 
@@ -171,7 +171,8 @@ class LabelSmoother:
 
     1) Bỏ phiếu: giữ (t, lớp, conf) trong cửa sổ (áo `window_body` giây, chỗ khác `window`), lớp có tổng conf lớn nhất.
     2) Hysteresis: nhãn đang hiện chỉ đổi khi lớp mới có tổng conf >= `margin` x lớp đang hiện (hai lớp ngang nhau
-       thì giữ nhãn cũ, hết lật qua lại từng frame).
+       thì giữ nhãn cũ, hết lật qua lại từng frame). Bỏ phiếu 2 tầng: đạt / vi phạm trước (other_hat + bare_head cộng
+       phiếu chung, không bị hard_hat thắng vì chia phiếu), rồi mới chọn lớp trong nhóm thắng.
     3) Giữ khi bị che: frame không có box ở chỗ đó (vd tay đặt lên đầu, tay che mặt) mà keypoint của chỗ vẫn thấy ->
        vẽ lại box cuối, dời theo chuyển động của keypoint, tối đa `hold` giây (bám theo pose thay cho Kalman: pose vẫn
        thấy cổ tay / mặt khi detector PPE hụt). Chỗ được giữ ghi vào person['held'].
@@ -192,6 +193,17 @@ class LabelSmoother:
         k = person["kpts"][slot]
         return k[:2].copy() if k[2] >= kpt_conf else None
 
+    def _vote(self, score, cur):
+        """score: {lớp: tổng conf}, cur: lớp đang hiện -> lớp thắng (chưa vượt đủ margin thì giữ bên / nhãn cũ)."""
+        def win(s, c):
+            b = max(s, key=s.get)
+            return c if c in s and s[b] < self.margin * s[c] else b
+        side = {}
+        for c, f in score.items():
+            side[c in POSITIVE] = side.get(c in POSITIVE, 0.0) + f
+        ok = win(side, None if cur is None else cur in POSITIVE)
+        return win({c: f for c, f in score.items() if (c in POSITIVE) == ok}, cur)
+
     def __call__(self, t, persons, kpt_conf=0.5):
         if self.window <= 0:
             return
@@ -206,10 +218,7 @@ class LabelSmoother:
                 score = {}
                 for _, c, f in h:
                     score[c] = score.get(c, 0.0) + f
-                best = max(score, key=score.get)
-                cur = self.shown.get(key)
-                if cur in score and cur != best and score[best] < self.margin * score[cur]:
-                    best = cur                                  # chưa vượt đủ -> giữ nhãn cũ
+                best = self._vote(score, self.shown.get(key))
                 self.shown[key] = best
                 n = sum(1 for e in h if e[1] == best)
                 prev = self.last.get(key)

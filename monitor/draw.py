@@ -1,15 +1,16 @@
 """Vẽ người (box + khung xương + trạng thái), box PPE, điểm chân, thanh trạng thái. Chữ ASCII (cv2 không có dấu)."""
 import cv2
 
+from .ppe import VIOLATION
 from .zones import draw_zones
 
 RED, ORANGE, GREEN, GRAY = (0, 0, 255), (0, 165, 255), (60, 200, 60), (170, 170, 170)
-PPE_COLORS = {"helmet": (60, 180, 60), "hi_vis": (170, 170, 30), "glove": (200, 120, 40), "shoe": (150, 110, 80),
+PPE_COLORS = {"hard_hat": (60, 180, 60), "other_hat": (0, 190, 230), "bare_head": (40, 40, 230), "hi_vis": (170, 170, 30), "glove": (200, 120, 40), "shoe": (150, 110, 80),
               "no_helmet": (40, 40, 230), "no_hi_vis": (0, 140, 255), "no_glove": (120, 40, 220),
               "no_shoe": (60, 60, 160)}
 SKELETON = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14),
             (14, 16), (0, 1), (0, 2), (1, 3), (2, 4)]
-LABEL = {"ppe": lambda d: d.upper(), "zone": lambda d: f"IN {d}", "fall": lambda d: "FALL",
+LABEL = {"ppe": lambda d: "NO_HARD_HAT" if d == "no_helmet" else d.upper(), "zone": lambda d: f"IN {d}", "fall": lambda d: "FALL",
          "vehicle": lambda d: f"NEAR {d.split('~')[0].upper()}" + (" (IDLE)" if d.endswith("~idle") else "")}
 VEHICLE_COLOR = (200, 80, 160)   # tím (BGR)
 SHOW_PERSON = False   # box người + khung xương (pose chỉ chạy ngầm để gán PPE cho từng người); True để debug
@@ -51,8 +52,8 @@ def draw(frame, res, zones, kpt_conf):
             # nhãn vi phạm dưới box PPE âm của người (vd no_hi_vis), không có thì dưới box mũ/áo, cuối cùng box người
             slots = list(p["slots"].values())
             want = {d for _, d in p["alerts"]}
-            anchor = next((s[2] for s in slots if s[0] in want), None) or \
-                next((s[2] for s in slots if s[0].startswith("no_")), None) or \
+            anchor = next((s[2] for s in slots if VIOLATION.get(s[0]) in want), None) or \
+                next((s[2] for s in slots if s[0] in VIOLATION), None) or \
                 next((s[2] for s in slots), None) or p["box"]
             labels.append((text, int(anchor[0]), min(int(anchor[3]) + 16, frame.shape[0] - 1)))
             if any(kind == "zone" for kind, _ in p["alerts"]) or SHOW_PERSON:

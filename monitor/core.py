@@ -13,7 +13,7 @@ from ultralytics import YOLO
 from .config import model_path, prefer_engine, resolve
 from .draw import LABEL, PPE_COLORS, _label, draw
 from .events import EventStore
-from .ppe import ITEMS, LabelSmoother, PPEDetector, assign, has_head, item_state, limb_filter
+from .ppe import ITEMS, PPE9, LabelSmoother, PPEDetector, assign, has_head, item_state, limb_filter
 from .rules import Debouncer, foot_point, is_lying
 from .vehicles import IDLE_SUFFIX, VehicleDetector, VehicleTracker, is_driver, near_vehicle
 
@@ -118,6 +118,7 @@ class Engine:
                 "ppe_imgsz": self.qc["imgsz"], "ppe_runtime": self.ppe.runtime if self.ppe else self.qc.get("runtime", "gpu"),
                 "vehicle_conf": self.vc.get("conf", 0.35),
                 "vehicle_model": str(self.vc.get("weights", "")), "vehicle_classes": self.vc.get("classes"),
+                "ppe_classes": sorted(self.ppe.classes) if self.ppe else PPE9,
                 "person_conf": self.pc["conf"], "required": list(self.qc.get("required", [])),
                 "items": [it for it, (pos, _, _) in ITEMS.items() if self.ppe and pos in self.ppe.classes]
                 if self.ppe else list(ITEMS)}

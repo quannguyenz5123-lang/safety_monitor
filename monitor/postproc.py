@@ -43,7 +43,7 @@ def _greedy(cls, conf, box, same, thr, pair_iou=0.0, opp=None):
     for i in np.argsort(-conf, kind="stable"):
         if kept:
             ks = np.array(kept)
-            m = cls[ks] == cls[i] if same else cls[ks] == opp.get(int(cls[i]), -1)
+            m = cls[ks] == cls[i] if same else np.isin(cls[ks], opp.get(int(cls[i]), []))
             if m.any():
                 js = ks[m]
                 it = _inter(box, i, js)
@@ -57,12 +57,14 @@ def _greedy(cls, conf, box, same, thr, pair_iou=0.0, opp=None):
 
 
 def opposites(names, items):
-    """names: {id: tên}, items: {mục: (lớp có, lớp không, ...)} -> {id: id lớp trái nghĩa}."""
+    """names: {id: tên}, items: {mục: (lớp có, các lớp không, ...)} -> {id: [id các lớp loại trừ nhau với nó]}.
+    Đầu: hard_hat / other_hat / bare_head loại trừ lẫn nhau từng đôi."""
     ids = {n: i for i, n in names.items()}
     opp = {}
     for pos, neg, *_ in items.values():
-        if pos in ids and neg in ids:
-            opp[ids[pos]], opp[ids[neg]] = ids[neg], ids[pos]
+        g = [ids[c] for c in (pos, *neg) if c in ids]
+        for i in g:
+            opp[i] = [j for j in g if j != i]
     return opp
 
 

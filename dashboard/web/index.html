@@ -270,7 +270,6 @@
       <label class="tog dis"><input type="checkbox" checked disabled><span data-i18n="chk_zone">Vùng cấm</span><em data-i18n="always_on">luôn bật</em></label>
       <label class="tog"><input type="checkbox" id="f-ppe"><span data-i18n="chk_ppe">Thiếu PPE</span><em data-i18n="needs_pose">cần pose</em></label>
       <label class="tog"><input type="checkbox" id="f-fall"><span data-i18n="chk_fall">Té ngã</span><em data-i18n="beta">bản thử</em></label>
-      <label class="tog"><input type="checkbox" id="f-veh"><span data-i18n="chk_veh">Gần phương tiện</span><em>model 2</em></label>
       <div class="minfo" id="vinfo" style="display:none"></div>
     </div>
     <div class="sec" id="sec-model">
@@ -289,8 +288,8 @@
       <input type="range" id="pconf" min="0.05" max="0.9" step="0.05" data-i18n-aria="thr_ppe">
       <div class="row"><span data-i18n="thr_person">Conf phát hiện người</span><output id="o-hconf">–</output></div>
       <input type="range" id="hconf" min="0.1" max="0.8" step="0.05" data-i18n-aria="thr_person">
-      <div class="row"><span data-i18n="thr_veh">Conf phương tiện</span><output id="o-vconf">–</output></div>
-      <input type="range" id="vconf" min="0.1" max="0.9" step="0.05" data-i18n-aria="thr_veh">
+      <div id="veh-thr"><div class="row"><span data-i18n="thr_veh">Conf phương tiện</span><output id="o-vconf">–</output></div>
+      <input type="range" id="vconf" min="0.1" max="0.9" step="0.05" data-i18n-aria="thr_veh"></div>
     </div>
     <div class="sec">
       <div class="apply"><button class="btn pri" id="apply" data-i18n="apply">Áp dụng</button><span class="msg" id="amsg"></span></div>
@@ -396,7 +395,7 @@ const I18N = {
     clear: "AN TOÀN", alert: "CẢNH BÁO", connecting: "Đang kết nối…", live_conn: "Trực tiếp", lost: "Mất kết nối, đang thử lại…",
     sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)", perf_read: "chờ cam", perf_proc: "xử lý", view_only: "Chỉ xem", clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
     settings: "Cài đặt", checks: "Kiểm tra", chk_zone: "Vùng cấm", always_on: "luôn bật", chk_ppe: "Thiếu PPE",
-    needs_pose: "cần pose", chk_fall: "Té ngã", beta: "bản thử", chk_veh: "Gần phương tiện",
+    needs_pose: "cần pose", chk_fall: "Té ngã", beta: "bản thử",
     ppe_model: "Mô hình PPE", m_change: "Đổi…", m_title: "Chọn mô hình PPE", m_opts: "Tuỳ chọn", m_cancel: "Huỷ",
     m_note: "Danh sách theo file có sẵn trên máy này: .pt và TensorRT engine trong thư mục weights.",
     m_prec: "Độ chính xác", m_rt: "Thiết bị / runtime", m_nofile: "chưa có file", m_run: "Chạy",
@@ -420,15 +419,15 @@ const I18N = {
     person: "Người", alert_no: "cảnh báo", active_tag: "ĐANG DIỄN RA",
     sec: s => `${s.toFixed(1)} giây`, now: "vừa xong", s_ago: n => `${n} giây trước`, m_ago: n => `${n} phút trước`,
     ppe_t: { no_helmet: "Không đội mũ bảo hộ", no_hi_vis: "Không mặc áo phản quang", no_glove: "Không đeo găng tay", no_shoe: "Không mang giày kín" },
-    ppe_s: { no_helmet: "không mũ", no_hi_vis: "không áo PQ", no_glove: "tay trần", no_shoe: "chân hở" },
+    ppe_s: { no_helmet: "không mũ BH", no_hi_vis: "không áo PQ", no_glove: "tay trần", no_shoe: "chân hở" },
     zone_t: z => `Vào vùng cấm ${z}`, zone_s: z => `trong ${z}`, fall_t: "Phát hiện té ngã", fall_s: "té ngã",
     veh_t: v => `Ở gần ${v}`, veh_idle: " (đứng yên)", veh_s: v => `gần ${v}`, fall_tag: "TÉ NGÃ", veh_tag: "XE",
     zfree: "trống", zin: n => `có ${n} người`, no_zone: "Chưa có vùng — bấm <b>Vẽ vùng cấm</b> để vẽ", no_zone_v: "Chưa có vùng cấm",
     on: "bật", off: "tắt", fall_w: "té ngã", veh_w: "phương tiện", no_zone_s: "chưa có vùng",
     dirty: "Chưa áp dụng", applying: "Đang áp dụng…", applied: "Đã áp dụng ✓", save_err: "Lưu vùng lỗi: ",
-    map_l: "mAP50-95 ppe8 test", imgsz_l: "imgsz suy luận", na_class: "Model không có lớp này",
+    map_l: "mAP50-95", imgsz_l: "imgsz suy luận", na_class: "Model không có lớp này",
     veh_model: "Model 2", veh_classes: "lớp", all_classes: "mọi lớp của model",
-    cls: { helmet: "Mũ bảo hộ", no_helmet: "Không mũ", hi_vis: "Áo phản quang", no_hi_vis: "Không áo PQ",
+    cls: { hard_hat: "Mũ bảo hộ", other_hat: "Mũ thường", bare_head: "Đầu trần", no_helmet: "Không mũ BH", hi_vis: "Áo phản quang", no_hi_vis: "Không áo PQ",
            glove: "Găng tay", no_glove: "Tay trần", shoe: "Giày kín", no_shoe: "Chân hở" },
     item: { helmet: "Mũ bảo hộ", hi_vis: "Áo phản quang", glove: "Găng tay", shoe: "Giày kín" },
     veh: { car: "ô tô", truck: "xe tải", bus: "xe buýt", motorcycle: "xe máy", excavator: "máy xúc", dump_truck: "xe ben",
@@ -440,7 +439,7 @@ const I18N = {
     clear: "ALL CLEAR", alert: "ALERT", connecting: "Connecting…", live_conn: "Live", lost: "Disconnected, retrying…",
     sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)", perf_read: "cam wait", perf_proc: "proc", view_only: "View only", clear_tip: "Clear list: hide finished alerts, restart the count (CSV keeps everything)",
     settings: "Settings", checks: "Checks", chk_zone: "Restricted zone", always_on: "always on", chk_ppe: "Missing PPE",
-    needs_pose: "needs pose", chk_fall: "Fall", beta: "beta", chk_veh: "Near vehicle",
+    needs_pose: "needs pose", chk_fall: "Fall", beta: "beta",
     ppe_model: "PPE model", m_change: "Change…", m_title: "Select PPE model", m_opts: "Options", m_cancel: "Cancel",
     m_note: "Options reflect the .pt and TensorRT engine files available on this machine.",
     m_prec: "Precision", m_rt: "Device / runtime", m_nofile: "no files found", m_run: "Runs on",
@@ -464,15 +463,15 @@ const I18N = {
     person: "Person", alert_no: "alert", active_tag: "ACTIVE",
     sec: s => `${s.toFixed(1)} s`, now: "just now", s_ago: n => `${n}s ago`, m_ago: n => `${n}m ago`,
     ppe_t: { no_helmet: "No hard hat", no_hi_vis: "No hi-vis vest", no_glove: "No gloves", no_shoe: "No closed shoes" },
-    ppe_s: { no_helmet: "no helmet", no_hi_vis: "no hi-vis", no_glove: "bare hand", no_shoe: "open shoes" },
+    ppe_s: { no_helmet: "no hard hat", no_hi_vis: "no hi-vis", no_glove: "bare hand", no_shoe: "open shoes" },
     zone_t: z => `Entered zone ${z}`, zone_s: z => `in ${z}`, fall_t: "Fall detected", fall_s: "fall",
     veh_t: v => `Near ${v}`, veh_idle: " (idle)", veh_s: v => `near ${v}`, fall_tag: "FALL", veh_tag: "VEH",
     zfree: "clear", zin: n => `${n} inside`, no_zone: "No zone yet — click <b>Draw zones</b>", no_zone_v: "No zone yet",
     on: "on", off: "off", fall_w: "fall", veh_w: "vehicle", no_zone_s: "no zone",
     dirty: "Not applied", applying: "Applying…", applied: "Applied ✓", save_err: "Save failed: ",
-    map_l: "mAP50-95 ppe8 test", imgsz_l: "inference imgsz", na_class: "Model has no such class",
+    map_l: "mAP50-95", imgsz_l: "inference imgsz", na_class: "Model has no such class",
     veh_model: "Model 2", veh_classes: "classes", all_classes: "all model classes",
-    cls: { helmet: "Hard hat", no_helmet: "No helmet", hi_vis: "Hi-vis", no_hi_vis: "No hi-vis",
+    cls: { hard_hat: "Hard hat", other_hat: "Other hat", bare_head: "Bare head", no_helmet: "No hard hat", hi_vis: "Hi-vis", no_hi_vis: "No hi-vis",
            glove: "Glove", no_glove: "Bare hand", shoe: "Closed shoe", no_shoe: "Open shoe" },
     item: { helmet: "Hard hat", hi_vis: "Hi-vis vest", glove: "Gloves", shoe: "Closed shoes" },
     veh: { dump_truck: "dump truck", wheel_loader: "wheel loader", concrete_mixer: "concrete mixer", drill_rig: "drill rig" },
@@ -587,6 +586,7 @@ function renderStatus(s) {
   $("v-alert").textContent = n; $("v-people").textContent = s.n_people;
   $("s-people").textContent = T("ids_since")(s.total_ids) + (f.vehicle ? T("vehicles_n")(s.n_vehicles || 0) : "");
   $("v-events").textContent = s.events_total;
+  document.querySelector('[data-f="vehicle"]').hidden = !f.vehicle;
   $("v-lat").textContent = Math.round(s.latency_ms);
   $("s-alert").textContent = alert ? s.active.map(a => `#${a.id} ${short(a)}`).join(", ") : T("no_viol");
   $("k-alert").className = "card kpi " + (alert ? "hot" : "ok");
@@ -598,7 +598,7 @@ function renderStatus(s) {
   $("state-t").textContent = alert ? T("alert") : T("clear");
   const onoff = v => v ? T("on") : T("off");
   $("state-s").textContent = alert ? "· " + s.active.map(a => `#${a.id} ${short(a)}`).join(", ")
-    : `· PPE ${onoff(f.ppe)} · ${T("fall_w")} ${onoff(f.fall)} · ${T("veh_w")} ${onoff(f.vehicle)}`
+    : `· PPE ${onoff(f.ppe)} · ${T("fall_w")} ${onoff(f.fall)}${f.vehicle ? ` · ${T("veh_w")} ${T("on")}` : ""}`
       + (s.ppe_model ? ` · ${s.ppe_model}` : "") + (s.n_zones ? "" : ` · ${T("no_zone_s")}`);
   const per = {};
   s.active.filter(a => a.type === "zone").forEach(a => per[a.detail] = (per[a.detail] || 0) + 1);
@@ -695,21 +695,20 @@ function syncEnabled() {
   for (const id of ["sec-model", "sec-items"]) $(id).style.opacity = on ? 1 : 0.5;
   $("mpick").disabled = !on;
   document.querySelectorAll("#items input").forEach(c => c.disabled = !on || c.dataset.na === "1");
-  $("vconf").disabled = !$("f-veh").checked;
 }
 function modelInfo() {
   const p = chosen ? fromWeights(chosen.weights, chosen.runtime) : fromWeights($("model").value, cur?.ppe_runtime);
   const m = models[p.i];
   $("mpick-t").textContent = m ? `${m.label} · ${runName(p)}` : ($("model").value.split("/").pop() || "–");
   $("minfo").innerHTML = m
-    ? `${T("map_l")}: <b>${m.map ?? "–"}</b><br>${T("imgsz_l")}: <b>${m.imgsz || cur?.ppe_imgsz || 640}</b><br>` +
+    ? `${T("map_l")}${m.map_test ? ` (${m.map_test} test)` : ""}: <b>${m.map ?? "–"}</b><br>${T("imgsz_l")}: <b>${m.imgsz || cur?.ppe_imgsz || 640}</b><br>` +
       `${T("m_run")}: <b>${p.rt === "cpu" ? "CPU" : esc(gpu || "GPU")} (${runName(p)})</b>`
     : "–";
 }
 function renderSettings(s, keepInputs) {
   cur = s;
   if (!keepInputs) {
-    $("f-ppe").checked = s.features.ppe; $("f-fall").checked = s.features.fall; $("f-veh").checked = s.features.vehicle;
+    $("f-ppe").checked = s.features.ppe; $("f-fall").checked = s.features.fall;
     $("pconf").value = s.ppe_conf; $("hconf").value = s.person_conf; $("vconf").value = s.vehicle_conf;
   }
   $("o-pconf").textContent = pct($("pconf").value); $("o-hconf").textContent = pct($("hconf").value);
@@ -724,9 +723,9 @@ function renderSettings(s, keepInputs) {
   document.querySelectorAll("#items input").forEach(c => c.onchange = markDirty);
   $("legend").innerHTML = Object.entries(s.legend).map(([k, c]) =>
     `<span><i style="background:${c}"></i>${T("cls")[k] || k}</span>`).join("")
-    + `<span><i style="background:#a050c8"></i>${T("veh_w")}</span>`;
+    + (s.features.vehicle ? `<span><i style="background:#a050c8"></i>${T("veh_w")}</span>` : "");
   const vm = String(s.vehicle_model || "").split(/[\\/]/).pop();
-  $("vinfo").style.display = $("f-veh").checked ? "" : "none";
+  $("vinfo").style.display = $("veh-thr").style.display = s.features.vehicle ? "" : "none";   // config tắt xe -> ẩn
   $("vinfo").innerHTML = `${T("veh_model")}: <b>${esc(vm)}</b><br>${T("veh_classes")}: <b>${
     s.vehicle_classes ? s.vehicle_classes.map(vehName).join(", ") : T("all_classes")}</b>`;
   if (!keepInputs) { $("model").value = s.ppe_weights || ""; chosen = null; }
@@ -739,7 +738,6 @@ async function loadSettings() {
   $("amsg").className = "msg"; $("amsg").textContent = "";
 }
 $("f-ppe").onchange = $("f-fall").onchange = markDirty;
-$("f-veh").onchange = () => { $("vinfo").style.display = $("f-veh").checked ? "" : "none"; markDirty(); };
 for (const [id, o] of [["pconf", "o-pconf"], ["hconf", "o-hconf"], ["vconf", "o-vconf"]])
   $(id).oninput = () => { $(o).textContent = pct($(id).value); fillRange(id); markDirty(); };
 function fillRange(id) {   // phần đã kéo của thanh trượt tô xanh (appearance:none mất phần tô mặc định)
@@ -747,9 +745,9 @@ function fillRange(id) {   // phần đã kéo của thanh trượt tô xanh (ap
   r.style.background = `linear-gradient(to right, var(--green) ${p}%, var(--muted) ${p}%)`;
 }
 $("apply").onclick = async () => {
-  const ppe = $("f-ppe").checked, fall = $("f-fall").checked, vehicle = $("f-veh").checked;
+  const ppe = $("f-ppe").checked, fall = $("f-fall").checked;
   const body = {
-    features: { ppe, fall, vehicle, pose: ppe || fall },
+    features: { ppe, fall, pose: ppe || fall },
     ppe_conf: +$("pconf").value, person_conf: +$("hconf").value, vehicle_conf: +$("vconf").value,
     required: [...document.querySelectorAll("#items input:checked")].map(c => c.dataset.item),
   };

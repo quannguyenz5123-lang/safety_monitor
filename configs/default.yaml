@@ -13,7 +13,8 @@ features:
   pose: false
   ppe: false
   fall: false
-  vehicle: false    # model 2: phương tiện công trường + luật người ở gần xe
+  vehicle: false    # model 2: phương tiện + luật người ở gần xe. Chỉ bật ở đây (dashboard không có nút), rồi chạy lại.
+                    # Cảnh trong nhà / không có xe: hay nhận nhầm người, đồ vật thành máy xúc, xe nâng
 
 pose:
   detector: models/yolo11n.pt       # dùng khi features.pose = false (giống bản zone-monitor)
