@@ -569,6 +569,8 @@ def main():
     settings_file = resolve(cfg["data"].get("settings", "data/settings.json"))
     saved = load_settings(settings_file)
     if saved and not (args.config or args.ppe):  # chạy mặc định -> dùng lại cài đặt đã đổi trên giao diện
+        if saved.get("ppe_weights") == cfg["ppe"]["weights"]:
+            saved.pop("ppe_imgsz", None)        # model mặc định: cỡ theo config (ppe.pt có thể đã được thay bằng bản cỡ khác)
         cfg["features"].update({k: v for k, v in saved.get("features", {}).items() if k != "vehicle"})   # xe: theo config
         cfg["ppe"].update({k: saved[s] for k, s in (("weights", "ppe_weights"), ("conf", "ppe_conf"),
                                                      ("imgsz", "ppe_imgsz"), ("required", "required"),

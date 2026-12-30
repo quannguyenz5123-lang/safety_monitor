@@ -26,8 +26,8 @@ pose:
   max_box_h: 0.9                  # box người cao > 90% khung (vd tay sát camera) thì không xét vùng cấm / té ngã
 
 ppe:
-  weights: models/ppe.pt          # best.pt từ GitHub Release của repo ppe_detect (8 lớp)
-  imgsz: 640
+  weights: models/ppe.pt          # 9 lớp (hard_hat / other_hat / bare_head...): run V3_tech_26n_960_all của ppe_detect
+  imgsz: 960                      # đúng cỡ lúc train của ppe.pt; đổi weights thì đổi theo
   conf: 0.35
   postproc: true                   # chống box trùng: NMS theo lớp + bỏ box lồng + lớp trái nghĩa giữ conf cao hơn
   limb_filter: true                # bỏ box tay ở gần cổ chân / box giày ở gần cổ tay (bàn chân trần hay bị nhận no_glove)

@@ -3,10 +3,10 @@ import json
 import re
 from pathlib import Path
 
-from monitor.config import ROOT, resolve
+from monitor.config import ROOT, load_config, resolve
 
 EVALS = (("ppe9", "eval_ppe9_test.json"), ("ppe8", "eval_ppe8_test.json"))   # mAP50-95 (eval.py của ppe_detect ghi)
-SKIP = ("pose", "yolo11n", "yolo26n.pt", "yolov8n")  # model người / pretrained trong models/, không phải model PPE
+SKIP = ("pose", "vehicle", "yolo11n", "yolo26n.pt", "yolov8n")  # model người / xe / pretrained trong models/, không phải model PPE
 
 
 def _read(p):
@@ -86,12 +86,13 @@ def list_models(cfg):
         return out
     shown = {o["id"] for o in out}
     rest = []
+    d = load_config(None)["ppe"]                      # models/ppe.pt không có cỡ trong tên -> lấy theo default.yaml
     for p in sorted(resolve("models").glob("*.pt")):
         if not any(s in p.name for s in SKIP):
             m = re.search(r"_(\d{3,4})$", p.stem)      # vd models/ppe_yolo26s_960.pt -> imgsz 960
             rest.append({"id": p.relative_to(ROOT).as_posix(), "label": f"models/{p.name}", "map": None,
                          "files": {**_files(p), "pt": p.relative_to(ROOT).as_posix()},
-                         "kind": "file", "imgsz": int(m.group(1)) if m else None})
+                         "kind": "file", "imgsz": int(m.group(1)) if m else d["imgsz"] if resolve(d["weights"]) == p else None})
     rest += [e for e in (_run_entry(d) for d in runs.values()) if e["id"] not in shown]
     rest.sort(key=lambda r: (r["kind"] != "file", -(r["map"] or 0), r["label"]))
     return out + rest

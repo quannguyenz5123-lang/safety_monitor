@@ -37,11 +37,12 @@ dưới box. Bật `ppe` hoặc `fall` thì pose tự bật theo (cần keypoint
    Repo private: lần đầu `git clone` mở trình duyệt đăng nhập GitHub. `setup.ps1` cài PyTorch (bản CUDA nếu có GPU
    NVIDIA, không thì bản CPU – chạy được nhưng chậm), thư viện, rồi kiểm tra model + clip.
 3. VS Code → **File → Open Folder** → thư mục `safety_monitor` → **F5** (mục *Chạy* bên dưới). Cột **Cài đặt** →
-   **Mô hình PPE** chọn `models/ppe_yolo26s_960.pt` (khuyên dùng, tự đặt imgsz 960) → tick Thiếu PPE → **Áp dụng**.
+   **Mô hình PPE** chọn `models/ppe.pt` (9 lớp, khuyên dùng, tự đặt imgsz 960) → tick Thiếu PPE → **Áp dụng**.
 
 Cập nhật code mới: `git pull`. Vùng cấm, sự kiện, cài đặt (`data/`) là của từng máy, không đồng bộ qua git.
 
-Model trong repo: `models/ppe.pt` (YOLO26n 640), `models/ppe_yolo26s_960.pt` (run `R_26s_960` của `ppe_detect`),
+Model trong repo: `models/ppe.pt` (YOLO26n 960, 9 lớp, run `V3_tech_26n_960_all` của `ppe_detect`),
+`models/ppe_yolo26s_960.pt` (bản v2 cũ 8 lớp, run `R_26s_960`, để so sánh),
 `models/yolo11n.pt`, `models/yolo26n-pose.pt`; clip `data/clips/sample.mp4`.
 
 **Máy đã có Python** (cài tay):
@@ -56,8 +57,8 @@ Model trong `models/` (các file dưới đã có trong repo; model khác để 
 |---|---|
 | `models/yolo11n.pt` | Detector người khi tắt pose (mặc định). Thiếu thì Ultralytics tự tải |
 | `models/yolo26n-pose.pt` | Khi bật pose. Thiếu thì Ultralytics tự tải |
-| `models/ppe.pt` | Khi bật PPE. GitHub Release của `ppe_detect` (hoặc copy `runs/<run>/weights/best.pt`, vd `Q1_arch_yolo26n`) |
-| `models/ppe_yolo26s_960.pt` | Model PPE khuyên dùng (run `R_26s_960` của `ppe_detect`, imgsz 960) – chọn trên dashboard |
+| `models/ppe.pt` | Model PPE mặc định, 9 lớp: `best.pt` của run `V3_tech_26n_960_all` (`ppe_detect`, imgsz 960). Thay bằng model khác cỡ thì sửa `ppe.imgsz` trong config |
+| `models/ppe_yolo26s_960.pt` | Bản v2 cũ, 8 lớp (chỉ có `no_helmet`), run `R_26s_960`, để so sánh – chọn trên dashboard |
 
 Dùng model PPE khác: `--ppe <đường_dẫn.pt|.onnx>` hoặc sửa `ppe.weights` trong config.
 
