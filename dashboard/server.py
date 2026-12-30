@@ -7,9 +7,9 @@
 
 API (JSON, tài liệu tự sinh: /docs):
   GET  /api/status                    người trong khung, cảnh báo đang diễn ra, FPS, latency, ...
-  GET  /api/events?limit=50&type=ppe  sự kiện gần nhất (type: ppe | zone | fall), mới nhất trước
+  GET  /api/events?limit=50&type=ppe  sự kiện gần nhất (type: ppe | zone | fall | vehicle), mới nhất trước
   GET  /api/events.csv                xuất toàn bộ sự kiện
-  GET  /api/events/stream             Server-Sent Events: 'alarm_start', 'alarm_end', 'status' (mỗi 0,5 s)
+  GET  /api/events/stream             Server-Sent Events: 'alarm_start', 'alarm_end', 'session_reset', 'status'
   GET  /api/events/{id}/snapshot.jpg  ảnh lúc bắt đầu sự kiện
   GET  /api/zones | PUT /api/zones    vùng cấm, toạ độ chuẩn hoá 0..1: {"zones": [[[x, y], ...], ...]}
   GET  /api/models                    model PPE chọn được (models/*.pt + run trong ppe.runs_dir, kèm mAP)
@@ -17,14 +17,15 @@ API (JSON, tài liệu tự sinh: /docs):
                                       lưu data/settings.json, dùng lại lần sau nếu chạy không có --config / --ppe)
   GET  /api/sources | PUT /api/source video chọn được (sources.dirs trong config) / đổi nguồn khi đang chạy:
                                       {"source": "<đường dẫn | 0 | rtsp://...>"}; sự kiện cũ kết thúc, ID và vùng cấm làm lại
-  GET  /video (MJPEG đã vẽ)           GET /frame.jpg (frame gốc, nền để vẽ vùng)
+  GET  /api/switch-role               viewer nhận 401 -> trình duyệt hỏi lại mật khẩu để lên admin; admin nhận 200
+  GET  /video (MJPEG bất đồng bộ)     GET /frame.jpg (frame gốc, nền để vẽ vùng)
 """
 import argparse
 import asyncio
 import base64
-import secrets
 import json
 import queue
+import secrets
 import socket
 import threading
 import time
@@ -40,16 +41,16 @@ from pydantic import BaseModel
 
 from monitor.config import ROOT, load_config, open_capture, resolve, resolve_source
 from monitor.core import Engine, person_summary
-from monitor.events import EventStore
 from monitor.draw import PPE_COLORS
+from monitor.events import EventStore
 from monitor.zones import load_zones, save_zones
-
 from .settings import list_models, load_settings, save_settings
 
 WEB = Path(__file__).resolve().parent / "web" / "index.html"
 
-
 STREAM_W = 1280   # ảnh gửi lên trình duyệt thu về <= 1280 px ngang (cam 2K/4K: nén JPEG to tốn 10-20 ms / frame)
+VIDEO_EXT = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
+LIVE_PROTOCOLS = ("rtsp://", "rtsps://", "rtmp://", "http://", "https://")
 
 
 def small(frame):
@@ -72,12 +73,14 @@ class Worker(threading.Thread):
         self.zone_file = resolve(cfg["data"]["zones"])
         self.store = EventStore(resolve(cfg["data"]["db"]), resolve(cfg["data"]["snapshots"]))
         self.eng = Engine(cfg, (self.w, self.h), load_zones(self.zone_file, (self.w, self.h)), self.store, source)
-        self.cond = threading.Condition()
+        self.lock = threading.Lock()
         self.jpg = self.raw = None
         self.frame_id = 0
         self.status = {}
         self.read_ms = 0.0
+        self.camera_ok = True
         self.subs = set()                                   # queue.Queue của từng client SSE
+        self.frame_waiters = set()                          # (asyncio.AbstractEventLoop, asyncio.Event) cho /video async
 
     # ------------------------------------------------------------ nguồn video (đổi được khi đang chạy)
     def open_source(self, source):
@@ -97,6 +100,7 @@ class Worker(threading.Thread):
         self.h, self.w = frame.shape[:2]
         fps = cap.get(cv2.CAP_PROP_FPS)
         self.src_fps = fps if fps and 1 <= fps <= 120 else 30.0
+        self.camera_ok = True
 
     def request_switch(self, source, timeout=10):
         """Gọi từ thread API: mở nguồn mới (lỗi -> False), thread xử lý đổi ở đầu vòng lặp kế tiếp."""
@@ -118,13 +122,20 @@ class Worker(threading.Thread):
         self.eng.reset_source((self.w, self.h), self.source)
         self.switched.set()
 
+    def _notify_video_waiters(self):
+        for loop, ev in list(self.frame_waiters):
+            try:
+                loop.call_soon_threadsafe(ev.set)
+            except RuntimeError:
+                self.frame_waiters.discard((loop, ev))
+
     def publish(self, kind, data):
         for q in list(self.subs):
             try:
                 q.put_nowait((kind, data))
             except queue.Full:
                 pass
-        if self.webhook and kind != "status":
+        if self.webhook and kind in ("alarm_start", "alarm_end"):
             body = json.dumps({"kind": kind, **data}).encode()
             threading.Thread(target=self._post, args=(body,), daemon=True).start()
 
@@ -137,21 +148,47 @@ class Worker(threading.Thread):
 
     def run(self):
         frame, idx, t_start, t = self.first, 0, time.time(), 0.0
+        fail_count = 0
+        last_reconnect = 0.0
         while True:
             if self.pending is not None:                    # đổi video từ dashboard
                 self._apply_switch(t)
-                frame, idx, t_start = self.first, 0, time.time()
+                frame, idx, t_start, fail_count = self.first, 0, time.time(), 0
             if frame is None:
                 tr = time.time()
                 ok, frame = self.cap.read()
-                self.read_ms = 0.9 * self.read_ms + 100 * (time.time() - tr)   # thời gian chờ frame (camera chậm -> lớn)
+                self.read_ms = 0.9 * self.read_ms + 100 * (time.time() - tr)
                 if not ok:
                     if not self.live:                       # video: lặp lại từ đầu
                         self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                     else:
+                        fail_count += 1
+                        if fail_count >= 15:                # mất tín hiệu webcam / camera -> báo UI và tự kết nối lại
+                            self.camera_ok = False
+                            with self.lock:
+                                if self.status:
+                                    self.status = {**self.status, "camera_ok": False, "fps": 0.0}
+                            now = time.time()
+                            if now - last_reconnect >= 2.0:
+                                last_reconnect = now
+                                try:
+                                    self.cap.release()
+                                except Exception:
+                                    pass
+                                reopened = self.open_source(self.source)
+                                if reopened is not None:
+                                    if reopened[1].shape[:2] != (self.h, self.w):   # khung khác cỡ -> như đổi nguồn
+                                        self.pending, frame = reopened, None
+                                        continue
+                                    self.cap, frame, _ = reopened
+                                    self.camera_ok = True
+                                    fail_count = 0
+                                    continue
                         time.sleep(0.2)
                     frame = None
                     continue
+                fail_count = 0
+                self.camera_ok = True
             idx += 1
             t = (time.time() - t_start) if self.live else idx / self.src_fps
             raw = small(frame)                              # frame gốc (chưa vẽ) cho /frame.jpg: nén khi được gọi
@@ -163,7 +200,8 @@ class Worker(threading.Thread):
             for ev in res["ended"]:
                 self.publish("alarm_end", api_event(ev))
 
-            status = {"source": self.source, "time": datetime.now().isoformat(timespec="seconds"),
+            status = {"source": self.source, "camera_ok": self.camera_ok,
+                      "time": datetime.now().isoformat(timespec="seconds"),
                       "t_s": round(t, 2), "fps": round(self.eng.fps, 1), "latency_ms": round(self.eng.latency_ms, 1),
                       "read_ms": round(self.read_ms, 1), "cam_fps": round(self.src_fps, 1),
                       "n_people": len(res["persons"]), "n_vehicles": len(res["vehicles"]),
@@ -175,10 +213,10 @@ class Worker(threading.Thread):
                       "n_zones": len(self.eng.zones), "frame_size": [self.w, self.h],
                       "ppe_required": self.eng.required, "features": self.eng.feat,
                       "ppe_model": model_label(self.eng.qc.get("weights")) if self.eng.feat["ppe"] else None}
-            with self.cond:
+            with self.lock:
                 self.jpg, self.raw, self.status = jpg, raw, status
                 self.frame_id += 1
-                self.cond.notify_all()
+            self._notify_video_waiters()
             frame = None
             if not self.live:                               # video: giữ đúng tốc độ thật
                 lag = t_start + idx / self.src_fps - time.time()
@@ -204,7 +242,27 @@ def hex_color(bgr):
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
-VIDEO_EXT = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
+def validate_source_input(raw_src: str) -> str:
+    """Chặn đường dẫn không phải webcam / stream hợp lệ / file video."""
+    s = raw_src.strip().strip('"')
+    if not s:
+        raise HTTPException(422, "Nguồn video không được để trống")
+    if s.isdigit():
+        if int(s) > 16:
+            raise HTTPException(422, "Chỉ số webcam không hợp lệ (0..16)")
+        return s
+    low = s.lower()
+    if "://" in s:
+        if not low.startswith(LIVE_PROTOCOLS):
+            raise HTTPException(422, "Chỉ hỗ trợ giao thức rtsp://, rtsps://, rtmp://, http:// hoặc https://")
+        return s
+    resolved = resolve_source(s)
+    p = Path(resolved)
+    if p.suffix.lower() not in VIDEO_EXT:
+        raise HTTPException(422, f"Định dạng video không hỗ trợ ({p.suffix or 'không có phần mở rộng'})")
+    if not p.is_file():
+        raise HTTPException(422, f"Không tìm thấy tệp video: {s}")
+    return resolved
 
 
 class SourceIn(BaseModel):
@@ -272,6 +330,9 @@ def make_app(w: Worker, passwords=None):
             role = next((r for r, pw in passwords.items() if secrets.compare_digest(given, pw.encode())), None)
             if role:
                 request.state.role = role
+                if request.url.path == "/api/switch-role" and role != "admin":
+                    return Response("Cần mật khẩu quản trị", status_code=401,
+                                    headers={"WWW-Authenticate": 'Basic realm="Safety monitor", charset="UTF-8"'})
                 if role == "viewer" and request.method not in ("GET", "HEAD", "OPTIONS"):
                     return Response("Chỉ quyền xem: cần mật khẩu quản trị", status_code=403)
                 return await call_next(request)
@@ -284,42 +345,67 @@ def make_app(w: Worker, passwords=None):
         """Quyền của người đang xem: admin | viewer (giao diện ẩn nút sửa khi là viewer)."""
         return {"role": request.state.role}
 
+    @app.get("/api/switch-role")
+    def switch_role(request: Request):
+        """Chỉ trả 200 khi đã xác thực quyền admin; viewer gọi vào sẽ nhận 401 để trình duyệt hiện hộp đăng nhập."""
+        return {"role": request.state.role}
+
     @app.get("/", include_in_schema=False)
     def index():
         return FileResponse(WEB)
 
     @app.get("/video", include_in_schema=False)
-    def video():
-        def gen():
+    async def video(request: Request):
+        """MJPEG bất đồng bộ: không chiếm thread trong threadpool, tự dọn ngay khi client đóng tab."""
+        loop = asyncio.get_running_loop()
+        ev = asyncio.Event()
+        waiter = (loop, ev)
+
+        async def gen():
             last = -1
-            while True:
-                with w.cond:
-                    w.cond.wait_for(lambda: w.frame_id != last, timeout=2)
-                    last, jpg = w.frame_id, w.jpg
-                if jpg:
-                    yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
-        return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
+            w.frame_waiters.add(waiter)
+            try:
+                while not await request.is_disconnected():
+                    with w.lock:
+                        fid, jpg = w.frame_id, w.jpg
+                    if fid != last and jpg:
+                        last = fid
+                        yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
+                    ev.clear()
+                    try:
+                        await asyncio.wait_for(ev.wait(), timeout=2.0)
+                    except asyncio.TimeoutError:
+                        pass
+            finally:
+                w.frame_waiters.discard(waiter)
+
+        return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame",
+                                 headers={"Cache-Control": "no-store"})
 
     @app.get("/frame.jpg", include_in_schema=False)
     def frame():
-        raw = w.raw
+        with w.lock:
+            raw = w.raw
         jpg = cv2.imencode(".jpg", raw, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes() if raw is not None else b""
         return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/status")
     def status():
-        return w.status
+        with w.lock:
+            return w.status
 
     @app.get("/api/events")
     def events(limit: int = 50, type: str = None, session: bool = False):
         """session=true: chỉ sự kiện của phiên hiện tại (từ lúc chạy server / bấm Dọn danh sách)."""
         since = w.store.session_start if session else None
-        return [api_event(e) for e in w.store.recent(limit, type, since)]
+        return [api_event(e) for e in w.store.recent(min(max(limit, 1), 500), type, since)]
 
     @app.post("/api/events/new-session")
     def new_session():
-        """Dọn danh sách trên dashboard: bắt đầu phiên mới, không xoá gì trong DB / CSV."""
-        return {"session_start": w.store.new_session()}
+        """Dọn danh sách trên dashboard: bắt đầu phiên mới, đồng bộ tất cả tab qua SSE, không xoá DB / CSV."""
+        started = w.store.new_session()
+        w.publish("session_reset", {"session_start": started})
+        return {"session_start": started}
 
     @app.get("/api/events.csv")
     def events_csv():
@@ -344,9 +430,11 @@ def make_app(w: Worker, passwords=None):
                             break
                         yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
                         sent = True
-                    if w.status and time.time() - last_status >= 0.5:
+                    with w.lock:
+                        cur_status = w.status
+                    if cur_status and time.time() - last_status >= 0.5:
                         last_status = time.time()
-                        yield f"event: status\ndata: {json.dumps(w.status)}\n\n"
+                        yield f"event: status\ndata: {json.dumps(cur_status)}\n\n"
                     elif not sent:
                         await asyncio.sleep(0.05)
             finally:
@@ -374,7 +462,7 @@ def make_app(w: Worker, passwords=None):
 
     @app.put("/api/source")
     def put_source(body: SourceIn):
-        src = resolve_source(body.source.strip().strip('"'))
+        src = validate_source_input(body.source)
         if not w.request_switch(src):
             raise HTTPException(422, f"Không mở được nguồn: {src}")
         return {"current": w.source, "frame_size": [w.w, w.h]}
@@ -402,7 +490,7 @@ def make_app(w: Worker, passwords=None):
                 raise HTTPException(422, f"{k} phải trong 0.01..0.99")
         s.get("features", {}).pop("vehicle", None)   # model xe không bật/tắt từ giao diện, chỉ theo config
         try:
-            w.eng.configure(**s)                 # nạp model mới (vài giây) rồi mới áp dụng
+            w.eng.configure(**s)                 # nạp model mới hoàn tất rồi mới commit (lỗi -> giữ nguyên cũ)
         except (SystemExit, Exception) as e:     # model_path báo thiếu file bằng SystemExit
             raise HTTPException(422, f"Không áp dụng được: {e}")
         cur = w.eng.settings()
@@ -440,7 +528,7 @@ def check_port(host, port):
             busy = True
     if busy:
         raise SystemExit(f"Cổng {port} đang bận - có thể dashboard lần trước vẫn chạy. Dừng nó (Shift+F5 trong "
-                             f"VS Code / đóng terminal cũ), hoặc chạy với --port {port + 10}.")
+                         f"VS Code / đóng terminal cũ), hoặc chạy với --port {port + 10}.")
 
 
 def is_tailscale(ip):

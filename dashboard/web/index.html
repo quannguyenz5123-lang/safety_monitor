@@ -6,201 +6,227 @@
 <title>Giám sát an toàn</title>
 <script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
 <style>
-  /* Tông sáng (mặc định): nền xám rất nhạt, thẻ trắng, chữ than; xanh lá = an toàn, đỏ = vi phạm, cam = vùng cấm.
-     Nút ☀/☾ trên thanh trên đổi sang tông tối (nhớ trong trình duyệt). */
   :root {
-    --bg:#F3F5F8; --surface:#FFFFFF; --surface2:#F7F9FB; --muted:#EEF1F5; --line:#E3E7ED; --line2:#CDD4DE;
-    --text:#111827; --mute:#5B6677; --dim:#98A2B3;
+    --bg:#F4F6F9; --surface:#FFFFFF; --surface2:#F8FAFC; --muted:#EEF1F5; --line:#E2E8F0; --line2:#CBD5E1;
+    --text:#0F172A; --mute:#475569; --dim:#94A3B8;
     --green:#16A34A; --green-bg:#F0FDF4; --green-bd:#BBF7D0; --green-t:#15803D;
     --red:#DC2626; --red-bg:#FEF2F2; --red-bd:#FECACA; --red-t:#B91C1C;
-    --amber:#D97706; --amber-bg:#FFFBEB; --amber-bd:#FDE68A;
-    --on-accent:#FFFFFF; --shadow:0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.07);
-    --shadow-lg:0 12px 32px rgba(16,24,40,.14); --top-bg:rgba(255,255,255,.92);
-    --r:12px; --mono:"Fira Code", ui-monospace, Consolas, monospace;
+    --amber:#D97706; --amber-bg:#FFFBEB; --amber-bd:#FDE68A; --amber-t:#B45309;
+    --purple:#9333EA;
+    --on-accent:#FFFFFF; --shadow:0 1px 2px rgba(15,23,42,.04);
+    --shadow-lg:0 14px 34px rgba(15,23,42,.16); --top-bg:rgba(255,255,255,.94);
+    --r:10px;
+    --sans:"Fira Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono:"Fira Code", ui-monospace, Consolas, monospace;
     color-scheme:light;
   }
   :root[data-theme=dark] {
-    --bg:#0F172A; --surface:#1B2336; --surface2:#151D2E; --muted:#272F42; --line:#334155; --line2:#475569;
+    --bg:#0B1120; --surface:#111827; --surface2:#162033; --muted:#1E293B; --line:#273449; --line2:#384760;
     --text:#F8FAFC; --mute:#94A3B8; --dim:#64748B;
-    --green:#22C55E; --green-bg:rgba(34,197,94,.12); --green-bd:rgba(34,197,94,.45); --green-t:#86EFAC;
-    --red:#EF4444; --red-bg:rgba(239,68,68,.12); --red-bd:rgba(239,68,68,.4); --red-t:#FCA5A5;
-    --amber:#F59E0B; --amber-bg:rgba(245,158,11,.12); --amber-bd:rgba(245,158,11,.35);
-    --on-accent:#0F172A; --shadow:none; --shadow-lg:0 8px 24px rgba(0,0,0,.4); --top-bg:#151D2E;
+    --green:#22C55E; --green-bg:rgba(34,197,94,.12); --green-bd:rgba(34,197,94,.38); --green-t:#86EFAC;
+    --red:#EF4444; --red-bg:rgba(239,68,68,.12); --red-bd:rgba(239,68,68,.38); --red-t:#FCA5A5;
+    --amber:#F59E0B; --amber-bg:rgba(245,158,11,.12); --amber-bd:rgba(245,158,11,.36); --amber-t:#FCD34D;
+    --purple:#C084FC;
+    --on-accent:#0B1120; --shadow:none; --shadow-lg:0 12px 28px rgba(0,0,0,.45); --top-bg:rgba(17,24,39,.94);
     color-scheme:dark;
   }
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; background:var(--bg); color:var(--text);
-         font:14px/1.45 "Fira Sans", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+         font:14px/1.45 var(--sans); -webkit-font-smoothing:antialiased; }
   .num { font-family:var(--mono); font-variant-numeric:tabular-nums; }
-  svg.i { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round;
+  svg.i { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round;
           stroke-linejoin:round; flex:none; }
   button, select, input, [role=tab] { font:inherit; }
   button { cursor:pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible {
+    outline:2px solid var(--green); outline-offset:2px;
+  }
 
   /* ---------- thanh trên */
-  .top { display:flex; align-items:center; gap:14px; padding:12px 20px; border-bottom:1px solid var(--line);
-         background:var(--top-bg); backdrop-filter:blur(8px); position:sticky; top:0; z-index:5; }
-  .brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:16px; white-space:nowrap; }
-  .brand svg { width:26px; height:26px; color:var(--text); }
-  .brand small { display:block; font-weight:400; font-size:12px; color:var(--mute); }
-  .state { display:flex; align-items:center; gap:8px; padding:6px 12px; border-radius:8px; font-weight:600;
-           letter-spacing:.02em; border:1px solid var(--line); background:var(--surface); white-space:nowrap; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .top { display:flex; align-items:center; gap:12px; padding:10px 20px; border-bottom:1px solid var(--line);
+         background:var(--top-bg); backdrop-filter:blur(8px); position:sticky; top:0; z-index:10; }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:700; font-size:15px; letter-spacing:-.01em; white-space:nowrap; }
+  .brand svg { width:22px; height:22px; color:var(--green); }
+  .state { display:flex; align-items:center; gap:8px; padding:5px 11px; border-radius:8px; font-weight:600; font-size:13px;
+           border:1px solid var(--line); background:var(--surface2); white-space:nowrap; min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .state.clear { color:var(--text); } .state.clear svg { color:var(--green); }
-  .state.alert { color:var(--red-t); border-color:var(--red-bd); } .state.alert svg { color:var(--red); }
+  .state.alert { color:var(--red-t); border-color:var(--red-bd); background:var(--red-bg); } .state.alert svg { color:var(--red); }
   .state small { font-weight:400; color:var(--mute); overflow:hidden; text-overflow:ellipsis; }
   .sp { flex:1; }
-  .meta { display:flex; align-items:center; gap:8px; color:var(--mute); font-size:13px; white-space:nowrap; }
-  .dot { width:8px; height:8px; border-radius:50%; background:var(--dim); display:inline-block; }
-  .dot.on { background:var(--green); box-shadow:0 0 0 3px var(--green-bg); } .dot.off { background:var(--red); }
-  .btn { display:inline-flex; align-items:center; gap:7px; background:var(--surface); color:var(--text);
-         border:1px solid var(--line2); border-radius:8px; padding:7px 12px; font-size:13px; text-decoration:none;
-         white-space:nowrap; }
+  .meta { display:flex; align-items:center; gap:8px; color:var(--mute); font-size:12px; white-space:nowrap; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--dim); display:inline-block; flex:none; }
+  .dot.on { background:var(--green); } .dot.off { background:var(--red); }
+  .btn { display:inline-flex; align-items:center; gap:6px; background:var(--surface); color:var(--text);
+         border:1px solid var(--line2); border-radius:8px; padding:6px 11px; font-size:13px; font-weight:500;
+         text-decoration:none; white-space:nowrap; transition:background .15s, border-color .15s; }
   .btn:hover { background:var(--muted); }
   .btn.pri { background:var(--green); border-color:var(--green); color:var(--on-accent); font-weight:600; }
-  .btn.pri:hover { background:#16A34A; } .btn.pri:disabled { opacity:.5; cursor:wait; }
+  .btn.pri:hover { filter:brightness(.95); } .btn.pri:disabled { opacity:.55; cursor:wait; }
   .btn.ghost, .top .btn { background:transparent; border-color:transparent; }
-  .top .btn:hover { background:var(--muted); } .btn.on, .top .btn.on { color:var(--green-t); }
+  .top .btn:hover { background:var(--muted); } .btn.on, .top .btn.on { color:var(--green-t); background:var(--green-bg); }
 
   /* ---------- bố cục 3 cột: cài đặt | camera | cảnh báo */
-  main { display:grid; grid-template-columns:290px minmax(0,1fr) 360px; gap:16px; padding:16px 20px;
-         max-width:1800px; margin:0 auto; align-items:start; }
+  main { display:grid; grid-template-columns:276px minmax(0,1fr) 364px; gap:14px; padding:14px 20px;
+         max-width:1840px; margin:0 auto; align-items:start; }
   @media (max-width:1320px) { main { grid-template-columns:minmax(0,1fr) 340px; }
                               .side { grid-column:1 / -1; order:3; position:static !important; } }
   @media (max-width:1000px) { main { grid-template-columns:1fr; } .feed { position:static !important; max-height:none !important; }
                               .meta .clock { display:none; } }
-  @media (max-width:640px) { .top { flex-wrap:wrap; padding:10px 12px; } .meta { display:none; }
-                             .state { order:5; width:100%; justify-content:center; } main { padding:12px; } }
+  @media (max-width:640px) { .top { flex-wrap:wrap; padding:8px 12px; gap:8px; } .meta { display:none; }
+                             .state { order:5; width:100%; justify-content:center; } main { padding:10px; } }
   .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); }
-  .card-h { display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line); }
+  .card-h { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--line); }
   .card-h h2 { margin:0; font-size:14px; font-weight:600; white-space:nowrap; }
-  .badge { display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border-radius:999px; font-size:11px;
-           font-weight:700; letter-spacing:.05em; }
-  .badge.rec { background:none; color:var(--mute); padding-left:0; }
-  .badge.rec::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--red); animation:blink 1.2s infinite; }
-  @keyframes blink { 50% { opacity:.2 } }
-  .badge.edit { background:var(--amber-bg); color:var(--amber); }
+  .status-txt { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--mute); white-space:nowrap; }
+  .status-txt.live::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--red); animation:blink 1.2s infinite; }
+  .status-txt.edit { color:var(--amber-t); }
+  @keyframes blink { 50% { opacity:.25 } }
   .src { color:var(--mute); font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
          font-family:var(--mono); }
 
   /* ---------- cột cài đặt */
-  .side { position:sticky; top:76px; }
-  .sec { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+  .side { position:sticky; top:68px; }
+  .sec { padding:11px 14px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
   .sec:last-child { border-bottom:0; }
-  .sec-t { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); }
-  select { width:100%; background:var(--surface); color:var(--text); border:1px solid var(--line2); border-radius:8px;
-           padding:8px 10px; font-size:13px; }
-  select:focus, input:focus-visible { outline:2px solid var(--green); outline-offset:1px; }
-  .minfo { font-family:var(--mono); font-size:12px; color:var(--mute); border-left:2px solid var(--green);
-           padding-left:10px; line-height:1.6; }
+  .sec-t { font-size:12px; font-weight:600; color:var(--mute); }
+  select, .inp { width:100%; background:var(--surface); color:var(--text); border:1px solid var(--line2); border-radius:8px;
+                 padding:7px 10px; font-size:13px; }
+  .minfo { font-family:var(--mono); font-size:12px; color:var(--mute); background:var(--surface2);
+           border:1px solid var(--line); border-radius:8px; padding:7px 10px; line-height:1.55; }
   .minfo b { color:var(--text); font-weight:500; }
   .row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
-  .row output { font-family:var(--mono); color:var(--text); }
+  .row output { font-family:var(--mono); font-variant-numeric:tabular-nums; color:var(--text); font-size:12px; }
   input[type=range] { width:100%; accent-color:var(--green); -webkit-appearance:none; appearance:none; height:6px;
-                      border-radius:3px; background:var(--muted); border:1px solid var(--line); margin:8px 0; }
+                      border-radius:3px; background:var(--muted); border:1px solid var(--line); margin:4px 0 6px; }
   input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
                       background:var(--surface); border:2px solid var(--green); box-shadow:var(--shadow); cursor:pointer; }
   input[type=range]::-moz-range-thumb { width:14px; height:14px; border-radius:50%; background:var(--surface);
                       border:2px solid var(--green); cursor:pointer; }
-  .tog { display:flex; align-items:center; gap:10px; font-size:13px; cursor:pointer; user-select:none; }
-  .tog input { accent-color:var(--green); width:16px; height:16px; margin:0; }
+  .tog { display:flex; align-items:center; gap:9px; font-size:13px; cursor:pointer; user-select:none; }
+  .tog input { accent-color:var(--green); width:15px; height:15px; margin:0; }
   .tog.dis { opacity:.45; cursor:not-allowed; }
   .tog em { font-style:normal; font-size:11px; color:var(--mute); margin-left:auto; }
   .items { display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; }
   .apply { display:flex; align-items:center; gap:10px; }
   .apply .msg { font-size:12px; color:var(--mute); }
-  .apply .msg.err { color:var(--red-t); } .apply .msg.dirty { color:var(--amber); }
+  .apply .msg.err { color:var(--red-t); } .apply .msg.dirty { color:var(--amber-t); }
   .legend { display:grid; grid-template-columns:1fr 1fr; gap:5px 10px; font-size:12px; }
   .legend span { display:flex; align-items:center; gap:7px; white-space:nowrap; }
-  .legend i { width:12px; height:12px; border-radius:3px; flex:none; }
-  .note { font-size:12px; color:var(--mute); line-height:1.5; }
+  .legend i { width:10px; height:10px; border-radius:3px; flex:none; }
+  .note { font-size:12px; color:var(--mute); line-height:1.45; }
 
-  /* ---------- video */
-  .stage { position:relative; line-height:0; background:#0B1220; overflow:hidden; }
-  .zw { position:relative; transform-origin:0 0; will-change:transform; }
+  /* ---------- video + 1 thanh công cụ gọn (giữ tỉ lệ gốc của ảnh -> canvas vẽ vùng không bị lệch trên cam 4:3) */
+  .stage { position:relative; line-height:0; background:#0B1120; overflow:hidden; }
+  .zw { position:relative; width:100%; transform-origin:0 0; will-change:transform; }
   .stage.zoomed { cursor:grab; } .stage.panning { cursor:grabbing; }
-  .zctl { position:absolute; right:10px; bottom:10px; display:flex; gap:4px; line-height:1; align-items:center; }
-  .zctl button { background:rgba(15,23,42,.8); color:#E2E8F0; border:1px solid rgba(148,163,184,.4); border-radius:6px;
-                 min-width:30px; height:28px; font-size:15px; font-weight:600; cursor:pointer; }
-  .zctl button:hover { background:rgba(51,65,85,.95); }
-  .zctl span { background:rgba(15,23,42,.8); color:#CBD5E1; font:12px var(--mono); padding:7px 8px; border-radius:6px; }
-  .editing .zctl { display:none; }
-  .srcpick { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--mute); min-width:0; flex:1 1 280px; }
-  .srcpick select { max-width:420px; }
   .stage img { width:100%; height:auto; display:block; user-select:none; -webkit-user-drag:none; }
-  .stage canvas { position:absolute; inset:0; width:100%; height:100%; display:none; cursor:crosshair; }
+  .stage canvas { position:absolute; inset:0; width:100%; height:100%; display:none; cursor:crosshair; touch-action:none; }
   .editing .stage canvas { display:block; }
   .editing .stage { outline:2px solid var(--amber); outline-offset:-2px; }
-  .chip-ov { position:absolute; top:10px; right:10px; line-height:1.4; background:rgba(15,23,42,.75);
-             backdrop-filter:blur(4px); padding:4px 9px; border-radius:6px; font-size:12px; color:#CBD5E1; }
-  .tools { display:flex; align-items:center; gap:8px; padding:12px 14px; flex-wrap:wrap; }
-  .zchip { display:inline-flex; align-items:center; gap:7px; padding:5px 10px; border-radius:8px; font-size:13px;
-           background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-bd); }
-  .zchip.hot { background:var(--red-bg); color:var(--red-t); border-color:var(--red-bd); }
-  .zchip b { font-weight:700; }
+  .cam-lost { position:absolute; inset:0; background:rgba(11,17,32,.84); color:#F8FAFC; display:none;
+              flex-direction:column; align-items:center; justify-content:center; gap:8px; line-height:1.4;
+              text-align:center; padding:20px; z-index:4; }
+  .cam-lost.show { display:flex; }
+  .cam-lost small { color:#94A3B8; font-size:12px; }
+  .chip-ov { position:absolute; top:10px; right:10px; line-height:1.4; background:rgba(11,17,32,.78);
+             backdrop-filter:blur(4px); padding:4px 9px; border-radius:6px; font-size:12px; color:#E2E8F0; }
+  .zctl { position:absolute; right:10px; bottom:10px; display:flex; gap:4px; line-height:1; align-items:center; }
+  .zctl button { background:rgba(11,17,32,.82); color:#E2E8F0; border:1px solid rgba(148,163,184,.35); border-radius:6px;
+                 min-width:28px; height:26px; font-size:14px; font-weight:600; cursor:pointer; }
+  .zctl button:hover { background:rgba(51,65,85,.95); }
+  .zctl span { background:rgba(11,17,32,.82); color:#CBD5E1; font:12px var(--mono); padding:6px 8px; border-radius:6px; }
+  .editing .zctl { display:none; }
+
+  .toolbar { display:flex; align-items:center; gap:10px; padding:10px 14px; flex-wrap:wrap; border-top:1px solid var(--line); }
+  .srcpick { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--mute); min-width:170px; max-width:280px; }
+  .srcpick select { padding:6px 9px; font-size:12px; }
+  .zsep { width:1px; height:20px; background:var(--line); flex:none; }
+  .zlist { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--mute); }
+  .zitem { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+  .zitem b { color:var(--text); font-weight:600; font-family:var(--mono); }
+  .zitem.hot { color:var(--red-t); font-weight:600; }
+  .zitem.hot b { color:var(--red); }
   .edit-only { display:none !important; } .editing .edit-only { display:inline-flex !important; }
   .editing .view-only { display:none !important; }
   [hidden] { display:none !important; }
-  /* quyền xem (mật khẩu người xem từ máy khác): ẩn mọi thứ sửa được */
-  .viewer .adm { display:none !important; } #role { white-space:nowrap; background:var(--muted); color:var(--mute); }
-  .viewer main { grid-template-columns:minmax(0,1fr) 360px; }
+  .viewer .adm { display:none !important; }
+  #role { white-space:nowrap; font-size:12px; font-weight:600; color:var(--mute); padding:4px 8px;
+          border-radius:6px; background:var(--muted); }
+  .viewer main { grid-template-columns:minmax(0,1fr) 364px; }
   @media (max-width:1000px) { .viewer main { grid-template-columns:1fr; } }
-  .help { display:flex; gap:12px; flex-wrap:wrap; padding:0 14px 12px; color:var(--mute); font-size:12px; }
+  .help { display:flex; gap:12px; flex-wrap:wrap; padding:0 14px 10px; color:var(--mute); font-size:12px; }
   kbd { font:11px/1 var(--mono); padding:3px 6px; border-radius:4px; background:var(--muted);
         border:1px solid var(--line2); color:var(--text); }
 
   /* ---------- số liệu */
-  .kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-top:16px; }
+  .kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-top:14px; }
   @media (max-width:760px) { .kpis { grid-template-columns:repeat(2, 1fr); } }
-  .kpi { padding:12px 14px; }
-  .kpi .k { font-size:12px; color:var(--mute); text-transform:uppercase; letter-spacing:.05em; display:flex;
-            align-items:center; gap:6px; flex-wrap:wrap; }
-  .kpi .v { font-family:var(--mono); font-size:26px; font-weight:600; line-height:1.2; margin-top:2px; }
+  .kpi { padding:11px 14px; }
+  .kpi .k { font-size:12px; color:var(--mute); display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  .kpi .v { font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:24px; font-weight:600; line-height:1.25; margin-top:2px; }
   .kpi .s { font-size:12px; color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .kpi.hot { border-color:var(--red-bd); background:var(--red-bg); }
   .kpi.hot .v { color:var(--red); }
-  .kpi.ok .v { color:var(--text); }
-  .pill { font-size:10px; font-weight:700; letter-spacing:.06em; padding:1px 7px; border-radius:999px; }
-  .pill { padding:0; } .pill::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%;
-         margin-right:5px; vertical-align:1px; }
-  .pill.danger { color:var(--red-t); } .pill.danger::before { background:var(--red); }
-  .pill.ok { color:var(--green-t); } .pill.ok::before { background:var(--green); }
+  .kstate { font-size:11px; font-weight:600; white-space:nowrap; }
+  .kstate.danger { color:var(--red-t); }
+  .kstate.ok { color:var(--green-t); }
 
-  /* ---------- cảnh báo */
-  .feed { display:flex; flex-direction:column; min-height:0; max-height:calc(100vh - 100px); position:sticky; top:76px; }
-  .tabs { display:flex; gap:2px; margin-left:auto; background:var(--muted); padding:3px; border-radius:8px; flex-wrap:wrap; }
-  .tabs button { background:none; border:0; color:var(--mute); font-size:12px; padding:4px 8px; border-radius:6px; }
-  .ibtn { padding:5px 7px; flex:none; } .ibtn:hover { background:var(--muted); }
+  /* ---------- cảnh báo + thống kê phiên + tìm kiếm */
+  .feed { display:flex; flex-direction:column; min-height:0; max-height:calc(100vh - 86px); position:sticky; top:68px; }
+  .feed-head { display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); }
+  .feed-top { display:flex; align-items:center; gap:8px; }
+  .feed-top h2 { margin:0; font-size:14px; font-weight:600; }
+  .feed-search { flex:1; min-width:0; }
+  .feed-search input { width:100%; padding:5px 9px; font-size:12px; border-radius:7px; border:1px solid var(--line2);
+                       background:var(--surface2); color:var(--text); }
+  .tabs { display:flex; gap:2px; background:var(--muted); padding:3px; border-radius:8px; overflow-x:auto; }
+  .tabs button { background:none; border:0; color:var(--mute); font-size:12px; font-weight:500; padding:4px 8px;
+                 border-radius:6px; white-space:nowrap; flex-shrink:0; }
   .tabs button.act { background:var(--surface); color:var(--text); box-shadow:var(--shadow); }
-  .cnt { font-size:11px; background:var(--red); color:#fff; border-radius:9px; padding:0 6px; margin-left:4px; }
+  .ibtn { padding:5px 7px; flex:none; } .ibtn:hover { background:var(--muted); }
+  .cnt { font-family:var(--mono); font-size:11px; font-weight:600; color:var(--red-t); margin-left:4px; }
+
+  .bd-wrap { padding:8px 12px; border-bottom:1px solid var(--line); background:var(--surface2); }
+  .bd-bar { display:flex; height:6px; border-radius:4px; overflow:hidden; background:var(--muted); gap:1px; }
+  .bd-seg { height:100%; transition:width .25s ease; }
+  .bd-leg { display:flex; flex-wrap:wrap; gap:8px 12px; margin-top:6px; font-size:11px; color:var(--mute); }
+  .bd-leg span { display:inline-flex; align-items:center; gap:5px; }
+  .bd-leg i { width:7px; height:7px; border-radius:2px; flex:none; }
+  .bd-leg b { font-family:var(--mono); font-variant-numeric:tabular-nums; color:var(--text); font-weight:600; }
+
   #events { list-style:none; margin:0; padding:8px; overflow:auto; flex:1; }
-  .ev { display:flex; gap:12px; padding:10px; border-radius:10px; border:1px solid transparent; }
+  .ev { display:flex; gap:10px; padding:9px; border-radius:8px; border:1px solid transparent; transition:background .15s; }
   .ev + .ev { margin-top:4px; }
   .ev:hover { background:var(--surface2); border-color:var(--line); }
-  .ev.active { box-shadow:inset 3px 0 0 var(--red); border-radius:4px 10px 10px 4px; }
-  .ev.active.minor { box-shadow:inset 3px 0 0 var(--amber); }
-  .ev.new { animation:flash 1.4s; } @keyframes flash { from { background:var(--red-bg) } }
-  .thumb { position:relative; width:112px; aspect-ratio:16/9; border-radius:7px; overflow:hidden; flex:none;
-           background:#0B1220; cursor:zoom-in; }
+  .ev.active { background:var(--red-bg); border-color:var(--red-bd); }
+  .ev.active.minor { background:var(--amber-bg); border-color:var(--amber-bd); }
+  .ev.new { animation:flash 1.2s; } @keyframes flash { from { opacity:.4; transform:translateY(-4px); } }
+  .thumb { position:relative; width:104px; aspect-ratio:16/9; border-radius:6px; overflow:hidden; flex:none;
+           background:#0B1120; cursor:zoom-in; }
   .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
-  .thumb .z { position:absolute; left:5px; top:5px; font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px;
-              background:rgba(0,0,0,.65); color:var(--amber); }
-  .ev .body { min-width:0; flex:1; display:flex; flex-direction:column; gap:3px; }
-  .ev .t { font-weight:600; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  .thumb .z { position:absolute; left:4px; top:4px; font-size:10px; font-weight:700; padding:1px 5px; border-radius:4px;
+              background:rgba(11,17,32,.78); color:#FCD34D; }
+  .ev .body { min-width:0; flex:1; display:flex; flex-direction:column; gap:2px; }
+  .ev .t { font-weight:600; font-size:13px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
   .ev .m { color:var(--mute); font-size:12px; }
-  .tag { font-size:11px; font-weight:700; padding:1px 7px; border-radius:5px; white-space:nowrap; }
-  .tag.live { background:var(--red-bg); color:var(--red-t); } .tag.done { background:var(--muted); color:var(--mute); border:1px solid var(--line); }
-  .empty { text-align:center; color:var(--dim); padding:48px 16px; }
-  .empty svg { width:36px; height:36px; margin-bottom:8px; }
+  .ev .dur { font-family:var(--mono); font-size:11px; font-weight:600; margin-left:auto; white-space:nowrap; }
+  .ev .dur.live { color:var(--red-t); }
+  .ev.minor .dur.live { color:var(--amber-t); }
+  .ev .dur.done { color:var(--mute); }
+  .cap-note { font-size:11px; color:var(--dim); text-align:center; padding:6px 8px; border-top:1px solid var(--line); }
+  .empty { text-align:center; color:var(--dim); padding:40px 16px; font-size:13px; }
+  .empty svg { width:32px; height:32px; margin-bottom:8px; }
 
-  /* ---------- phóng ảnh + thông báo nổi */
+  /* ---------- hộp thoại & lightbox & toast */
   .mpick { width:100%; justify-content:space-between; text-align:left; }
   .mpick-c { color:var(--mute); font-size:12px; flex:none; }
-  #mdlg { width:min(620px, 94vw); border:1px solid var(--line2); border-radius:12px; padding:16px; background:var(--surface);
-          color:var(--text); box-shadow:0 20px 60px rgba(0,0,0,.35); }
-  #mdlg::backdrop { background:rgba(0,0,0,.45); }
+  dialog { width:min(580px, 94vw); border:1px solid var(--line2); border-radius:12px; padding:16px; background:var(--surface);
+           color:var(--text); box-shadow:var(--shadow-lg); }
+  dialog::backdrop { background:rgba(11,17,32,.55); }
   .mhead { display:flex; justify-content:space-between; align-items:center; font-size:15px; }
-  .mnote { color:var(--mute); font-size:12px; margin:6px 0 10px; }
-  .mlist { border:1px solid var(--line2); border-radius:8px; max-height:260px; overflow:auto; }
+  .mnote { color:var(--mute); font-size:12px; margin:6px 0 10px; line-height:1.5; }
+  .mlist { border:1px solid var(--line2); border-radius:8px; max-height:240px; overflow:auto; }
   .mitem { display:flex; gap:10px; justify-content:space-between; align-items:center; padding:8px 10px; cursor:pointer;
            border-bottom:1px solid var(--line); }
   .mitem:last-child { border-bottom:0; } .mitem:hover { background:var(--surface2); }
@@ -211,22 +237,22 @@
   .mrow { display:grid; grid-template-columns:130px repeat(3, 1fr); align-items:center; gap:6px; padding:4px 0; }
   .mrow label { display:flex; gap:6px; align-items:center; cursor:pointer; }
   .mrow label.dis { opacity:.4; cursor:not-allowed; }
-  .mfoot { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
-  .lb { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; place-items:center; z-index:20; cursor:zoom-out; }
-  .lb.open { display:grid; } .lb img { max-width:92vw; max-height:86vh; border-radius:8px; }
-  .lb p { color:#CBD5E1; text-align:center; margin:10px 0 0; }
-  #toasts { position:fixed; right:20px; bottom:20px; display:flex; flex-direction:column; gap:8px; z-index:15; }
+  .mfoot { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .lb { position:fixed; inset:0; background:rgba(11,17,32,.88); display:none; place-items:center; z-index:25; cursor:zoom-out; padding:20px; }
+  .lb.open { display:grid; } .lb img { max-width:92vw; max-height:84vh; border-radius:8px; }
+  .lb p { color:#CBD5E1; text-align:center; margin:10px 0 0; font-size:13px; }
+  #toasts { position:fixed; right:20px; bottom:20px; display:flex; flex-direction:column; gap:8px; z-index:20; max-width:360px; }
   .toast { display:flex; gap:10px; align-items:center; background:var(--surface); border:1px solid var(--red-bd);
-           border-left:4px solid var(--red); padding:10px 14px; border-radius:10px; box-shadow:var(--shadow-lg);
-           animation:in .25s ease-out; }
+           padding:10px 14px; border-radius:10px; box-shadow:var(--shadow-lg); animation:in .2s ease-out; }
+  .toast.info { border-color:var(--line2); }
   .toast svg { color:var(--red); }
-  @keyframes in { from { transform:translateY(10px); opacity:0 } }
+  .toast.info svg { color:var(--green); }
+  @keyframes in { from { transform:translateY(8px); opacity:0 } }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
   .lang { display:inline-flex; border-radius:8px; overflow:hidden; background:var(--muted); padding:2px; gap:2px; }
-  .lang button { background:transparent; border:0; color:var(--mute); padding:6px 10px; font-size:12px; font-weight:600;
-                 letter-spacing:.04em; }
+  .lang button { background:transparent; border:0; color:var(--mute); padding:5px 9px; font-size:12px; font-weight:600; }
   .lang button.act { background:var(--surface); color:var(--text); border-radius:6px; box-shadow:var(--shadow); }
-  .theme { padding:7px 10px; min-width:36px; justify-content:center; }
+  .theme { padding:6px 9px; min-width:34px; justify-content:center; }
 </style>
 </head>
 <body>
@@ -243,15 +269,16 @@
   <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
   <symbol id="i-sweep" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></symbol>
   <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16"/></symbol>
+  <symbol id="i-camoff" viewBox="0 0 24 24"><path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/><line x1="1" y1="1" x2="23" y2="23"/></symbol>
 </svg>
 
 <header class="top">
-  <div class="brand"><svg class="i"><use href="#i-check"/></svg>
-    <div><span data-i18n="brand">Giám sát an toàn</span><small data-i18n="brand_sub">PPE · vùng cấm · té ngã · phương tiện</small></div></div>
+  <div class="brand"><svg class="i"><use href="#i-check"/></svg><span data-i18n="brand">Giám sát an toàn</span></div>
   <div class="state clear" id="state" role="status" aria-live="polite"><svg class="i"><use href="#i-check" id="state-ic"/></svg>
     <span id="state-t">AN TOÀN</span><small id="state-s"></small></div>
   <span class="sp"></span>
-  <span class="badge" id="role" hidden data-i18n="view_only">Chỉ xem</span>
+  <span id="role" hidden data-i18n="view_only">Chỉ xem</span>
+  <button class="btn" id="switch-role" hidden data-i18n="switch_admin">Đăng nhập quản trị</button>
   <div class="meta"><span class="dot" id="conn"></span><span id="conn-t">…</span>
     <span>·</span><span class="clock num" id="clock"></span></div>
   <button class="btn" id="sound" data-i18n-title="sound_tip"><svg class="i"><use href="#i-mute" id="snd-ic"/></svg><span data-i18n="sound">Âm thanh</span></button>
@@ -307,25 +334,29 @@
     <section class="card" id="vpanel">
       <div class="card-h">
         <h2>Camera 1</h2>
-        <span class="badge rec view-only" data-i18n="live">TRỰC TIẾP</span>
-        <span class="badge edit edit-only" data-i18n="editing">ĐANG VẼ VÙNG · TẠM DỪNG</span>
+        <span class="status-txt live view-only" data-i18n="live">Trực tiếp</span>
+        <span class="status-txt edit edit-only" data-i18n="editing">Đang vẽ vùng · Tạm dừng</span>
         <span class="src" id="src"></span>
       </div>
       <div class="stage" id="stage">
         <div class="zw" id="zw">
-          <img id="video" src="/video" alt="camera" draggable="false">
+          <img id="video" src="/video" alt="Camera trực tiếp" draggable="false">
           <canvas id="cv"></canvas>
         </div>
+        <div class="cam-lost" id="cam-lost">
+          <svg class="i" style="width:32px;height:32px;color:var(--amber)"><use href="#i-camoff"/></svg>
+          <strong data-i18n="cam_lost">Mất tín hiệu camera</strong>
+          <small data-i18n="cam_reconn">Đang tự động kết nối lại…</small>
+        </div>
         <span class="chip-ov num view-only" id="perf">– FPS</span>
-        <div class="zctl" data-i18n-title="zoom_help"><button id="zout" aria-label="zoom out">−</button>
-          <span id="zlvl">1.0×</span><button id="zin" aria-label="zoom in">+</button><button id="z1">1×</button></div>
+        <div class="zctl" data-i18n-title="zoom_help"><button id="zout" aria-label="Thu nhỏ">−</button>
+          <span id="zlvl">1.0×</span><button id="zin" aria-label="Phóng to">+</button><button id="z1">1×</button></div>
       </div>
-      <div class="tools">
-        <label class="srcpick view-only"><span data-i18n="src_label">Video</span>
+      <div class="toolbar">
+        <label class="srcpick view-only"><span data-i18n="src_label">Nguồn</span>
           <select id="srcsel" data-i18n-aria="src_label"></select></label>
-      </div>
-      <div class="tools">
-        <span id="zchips" class="view-only" style="display:inline-flex;gap:8px;flex-wrap:wrap"></span>
+        <span class="zsep view-only"></span>
+        <span id="zchips" class="zlist view-only"></span>
         <span class="sp"></span>
         <button class="btn view-only adm" id="edit"><svg class="i"><use href="#i-pen"/></svg><span data-i18n="draw_zones">Vẽ vùng cấm</span></button>
         <button class="btn edit-only" id="undo" data-i18n="undo">Hoàn tác</button>
@@ -337,7 +368,7 @@
     </section>
 
     <div class="kpis">
-      <div class="card kpi" id="k-alert"><div class="k"><span data-i18n="kpi_alert">Cảnh báo đang diễn ra</span> <span class="pill" id="k-pill"></span></div>
+      <div class="card kpi" id="k-alert"><div class="k"><span data-i18n="kpi_alert">Cảnh báo đang diễn ra</span><span class="kstate" id="k-pill"></span></div>
         <div class="v" id="v-alert">–</div><div class="s" id="s-alert">&nbsp;</div></div>
       <div class="card kpi"><div class="k" data-i18n="kpi_people">Người trong khung</div>
         <div class="v" id="v-people">–</div><div class="s" id="s-people">&nbsp;</div></div>
@@ -350,22 +381,34 @@
 
   <!-- ======================= cảnh báo ======================= -->
   <aside class="card feed">
-    <div class="card-h">
-      <h2 data-i18n="alerts">Cảnh báo</h2>
-      <div class="tabs" role="tablist"><button class="act" data-f="all" role="tab" data-i18n="tab_all">Tất cả</button>
+    <div class="feed-head">
+      <div class="feed-top">
+        <h2 data-i18n="alerts">Cảnh báo</h2>
+        <div class="feed-search"><input type="search" id="evsearch" data-i18n-placeholder="search_ph" placeholder="Tìm #ID, loại..."></div>
+        <button class="btn ghost ibtn adm" id="evclear" data-i18n-title="clear_tip" aria-label="Dọn danh sách"><svg class="i"><use href="#i-sweep"/></svg></button>
+      </div>
+      <div class="tabs" role="tablist">
+        <button class="act" data-f="all" role="tab" data-i18n="tab_all">Tất cả</button>
         <button data-f="active" role="tab"><span data-i18n="tab_active">Đang diễn ra</span><span class="cnt" id="n-active" hidden>0</span></button>
-        <button data-f="ppe" role="tab">PPE</button><button data-f="zone" role="tab" data-i18n="tab_zone">Vùng cấm</button>
+        <button data-f="ppe" role="tab">PPE</button>
+        <button data-f="zone" role="tab" data-i18n="tab_zone">Vùng cấm</button>
         <button data-f="fall" role="tab" data-i18n="tab_fall">Té ngã</button>
-        <button data-f="vehicle" role="tab" data-i18n="tab_vehicle">Phương tiện</button></div>
-      <button class="btn ghost ibtn adm" id="evclear" data-i18n-title="clear_tip" aria-label="Dọn danh sách"><svg class="i"><use href="#i-sweep"/></svg></button>
+        <button data-f="vehicle" role="tab" data-i18n="tab_vehicle">Phương tiện</button>
+      </div>
+    </div>
+    <div class="bd-wrap" id="bd-wrap" hidden>
+      <div class="bd-bar" id="bd-bar"></div>
+      <div class="bd-leg" id="bd-leg"></div>
     </div>
     <ul id="events"></ul>
     <div class="empty" id="empty"><svg class="i"><use href="#i-check"/></svg><div id="empty-t"></div></div>
+    <div class="cap-note" id="cap-note" hidden></div>
   </aside>
 </main>
 
+<!-- Hộp thoại chọn model PPE -->
 <dialog id="mdlg" aria-labelledby="mdlg-t"><form method="dialog">
-  <div class="mhead"><b id="mdlg-t" data-i18n="m_title">Chọn mô hình PPE</b><button class="btn ghost" value="cancel" aria-label="close">✕</button></div>
+  <div class="mhead"><b id="mdlg-t" data-i18n="m_title">Chọn mô hình PPE</b><button class="btn ghost" value="cancel" aria-label="Đóng">✕</button></div>
   <p class="mnote" data-i18n="m_note">Danh sách theo file có sẵn trên máy này: .pt và TensorRT engine trong thư mục weights.</p>
   <div class="mlist" id="mlist" role="listbox"></div>
   <fieldset class="mopt"><legend data-i18n="m_opts">Tuỳ chọn</legend>
@@ -379,7 +422,16 @@
   <p class="mnote" id="mhint"></p>
   <div class="mfoot"><button class="btn" value="cancel" data-i18n="m_cancel">Huỷ</button><button class="btn pri" id="mok" value="ok">OK</button></div>
 </form></dialog>
-<div class="lb" id="lb"><div><img id="lb-img" alt=""><p id="lb-cap"></p></div></div>
+
+<!-- Hộp thoại nhập nguồn tuỳ chỉnh (thay prompt()) -->
+<dialog id="srcdlg" aria-labelledby="srcdlg-t"><form method="dialog">
+  <div class="mhead"><b id="srcdlg-t" data-i18n="src_dlg_t">Nhập nguồn video khác</b><button class="btn ghost" value="cancel" aria-label="Đóng">✕</button></div>
+  <p class="mnote" data-i18n="src_prompt">Đường dẫn tệp video (.mp4, .avi, .mkv...), số webcam (0, 1...) hoặc URL rtsp:// / http://</p>
+  <input class="inp" id="srcinp" type="text" placeholder="0, data/clips/sample.mp4 hoặc http://192.168.1.5:8080/video">
+  <div class="mfoot"><button class="btn" value="cancel" data-i18n="m_cancel">Huỷ</button><button class="btn pri" value="ok" data-i18n="src_open">Mở nguồn</button></div>
+</form></dialog>
+
+<div class="lb" id="lb"><div><img id="lb-img" alt="Ảnh chụp sự kiện"><p id="lb-cap"></p></div></div>
 <div id="toasts"></div>
 
 <script>
@@ -387,99 +439,127 @@ const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
 const clock = d => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MAX_EVENTS = 200;
 
 // ---------------------------------------------------------------- song ngữ Vi / En
 const I18N = {
   vi: {
-    brand: "Giám sát an toàn", brand_sub: "PPE · vùng cấm · té ngã · phương tiện",
+    brand: "Giám sát an toàn",
     clear: "AN TOÀN", alert: "CẢNH BÁO", connecting: "Đang kết nối…", live_conn: "Trực tiếp", lost: "Mất kết nối, đang thử lại…",
-    sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)", perf_read: "chờ cam", perf_proc: "xử lý", view_only: "Chỉ xem", clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
+    sound: "Âm thanh", sound_tip: "Phát tiếng bíp khi có cảnh báo mới", csv_tip: "Tải toàn bộ sự kiện (CSV)",
+    perf_read: "chờ cam", perf_proc: "xử lý", view_only: "Chỉ xem", switch_admin: "Đăng nhập quản trị",
+    clear_tip: "Dọn danh sách: ẩn cảnh báo đã kết thúc, đếm lại từ đầu (CSV vẫn giữ đủ)",
+    cam_lost: "Mất tín hiệu camera", cam_reconn: "Đang tự động kết nối lại…",
     settings: "Cài đặt", checks: "Kiểm tra", chk_zone: "Vùng cấm", always_on: "luôn bật", chk_ppe: "Thiếu PPE",
     needs_pose: "cần pose", chk_fall: "Té ngã", beta: "bản thử",
     ppe_model: "Mô hình PPE", m_change: "Đổi…", m_title: "Chọn mô hình PPE", m_opts: "Tuỳ chọn", m_cancel: "Huỷ",
     m_note: "Danh sách theo file có sẵn trên máy này: .pt và TensorRT engine trong thư mục weights.",
     m_prec: "Độ chính xác", m_rt: "Thiết bị / runtime", m_nofile: "chưa có file", m_run: "Chạy",
-    m_hint: { cpu: "CPU chỉ FP32, chậm – để so sánh.", gpu: "GPU PyTorch. FP16 chỉ nhanh hơn trên GPU có tensor core (RTX, Jetson Orin); GTX 1660S đo được FP16 chậm hơn FP32 (16 so với 30 FPS).",
-              trt: "TensorRT: engine export riêng cho GPU này, nhanh nhất. INT8 nhanh hơn nữa nhưng có thể giảm độ chính xác.",
-              nogpu: "Máy không có GPU NVIDIA: chỉ chạy được CPU.", noeng: "Model này chưa export TensorRT trên máy này." }, required: "Mục PPE bắt buộc", thresholds: "Ngưỡng", thr_ppe: "Conf box PPE",
+    m_hint: {
+      cpu: "CPU chỉ FP32, chậm – để so sánh.",
+      gpu: "GPU PyTorch. FP16 chỉ nhanh hơn trên GPU có tensor core (RTX, Jetson Orin); GTX 1660S đo được FP16 chậm hơn FP32 (16 so với 30 FPS).",
+      trt: "TensorRT: engine export riêng cho GPU này, nhanh nhất. INT8 nhanh hơn nữa nhưng có thể giảm độ chính xác.",
+      nogpu: "Máy không có GPU NVIDIA: chỉ chạy được CPU.",
+      noeng: "Model này chưa export TensorRT trên máy này."
+    },
+    required: "Mục PPE bắt buộc", thresholds: "Ngưỡng", thr_ppe: "Conf box PPE",
     thr_person: "Conf phát hiện người", thr_veh: "Conf phương tiện", apply: "Áp dụng",
-    apply_note: "Đổi mô hình mất vài giây; ID người bắt đầu lại khi bật/tắt pose. Cài đặt được lưu, lần sau mở lại vẫn giữ.",
-    legend: "Chú thích màu",
-    legend_note: 'Box người: <b style="color:var(--green-t)">xanh</b> bình thường · <b style="color:var(--amber)">cam</b> đang xét · <b style="color:var(--red-t)">đỏ</b> đang cảnh báo. Box PPE viền dày = đã gắn cho người đó. Box <b style="color:#9333EA">tím</b> = phương tiện.',
-    src_label: "Video", src_other: "Nhập đường dẫn / rtsp…", webcam: "Webcam (0)", src_prompt: "Đường dẫn video, 0 (webcam) hoặc rtsp://…", src_switching: "Đang đổi video…", src_err: "Không đổi được: ", zoom_help: "Lăn chuột trên video: phóng to · kéo: di chuyển · nhấp đúp: về 1×",
-    live: "TRỰC TIẾP", editing: "ĐANG VẼ VÙNG · TẠM DỪNG", draw_zones: "Vẽ vùng cấm", undo: "Hoàn tác", clear_all: "Xoá hết",
-    cancel: "Huỷ", save_zones: "Lưu vùng",
-    zone_help: "<span><kbd>Click</kbd> thêm điểm</span><span><kbd>Click điểm đầu</kbd> đóng vùng</span><span><kbd>Kéo</kbd> di chuyển điểm</span><span><kbd>Click cạnh</kbd> chèn điểm</span><span><kbd>Chuột phải</kbd> xoá điểm / vùng</span><span><kbd>Z</kbd> hoàn tác</span><span><kbd>Enter</kbd> lưu</span><span><kbd>Esc</kbd> huỷ</span>",
+    apply_note: "Đổi mô hình hoặc bật/tắt PPE cần nạp lại (vài giây); ID người bắt đầu lại khi bật/tắt pose. Cài đặt được lưu cho lần sau.",
+    legend: "Chú thích màu", legend_note: 'Box người: <b style="color:var(--green-t)">xanh</b> bình thường · <b style="color:var(--amber)">cam</b> đang xét · <b style="color:var(--red-t)">đỏ</b> đang cảnh báo. Box PPE viền dày = đã gắn cho người đó. Box <b style="color:#9333EA">tím</b> = phương tiện.',
+    live: "Trực tiếp", editing: "Đang vẽ vùng · Tạm dừng", src_label: "Nguồn",
+    draw_zones: "Vẽ vùng cấm", undo: "Hoàn tác", clear_all: "Xoá hết", cancel: "Huỷ", save_zones: "Lưu vùng",
+    zone_help: "<span><b>Chạm / Click</b> thêm đỉnh</span><span><b>Khép kín</b> vào vòng xanh lá</span><span><b>Kéo đỉnh</b> chỉnh</span><span><b>Click cạnh</b> thêm đỉnh</span><span><b>Click phải</b> xoá</span><span><kbd>Enter</kbd> lưu · <kbd>Esc</kbd> huỷ · <kbd>Z</kbd> hoàn tác</span>",
     kpi_alert: "Cảnh báo đang diễn ra", kpi_people: "Người trong khung", kpi_events: "Cảnh báo phiên này",
     kpi_events_sub: "lưu trong data/events.db", kpi_lat: "Độ trễ xử lý", kpi_lat_sub: "ms / frame",
-    ids_since: n => `${n} ID từ lúc chạy`, vehicles_n: n => ` · ${n} phương tiện`, no_viol: "không có vi phạm",
-    pill_ok: "AN TOÀN", pill_alert: "CẢNH BÁO",
-    alerts: "Cảnh báo", tab_all: "Tất cả", tab_active: "Đang diễn ra", tab_zone: "Vùng cấm", tab_fall: "Té ngã",
-    tab_vehicle: "Phương tiện", empty_all: "Chưa có cảnh báo", empty_active: "Không có cảnh báo đang diễn ra",
-    person: "Người", alert_no: "cảnh báo", active_tag: "ĐANG DIỄN RA",
-    sec: s => `${s.toFixed(1)} giây`, now: "vừa xong", s_ago: n => `${n} giây trước`, m_ago: n => `${n} phút trước`,
+    alerts: "Cảnh báo", tab_all: "Tất cả", tab_active: "Đang diễn ra", tab_zone: "Vùng cấm", tab_fall: "Té ngã", tab_vehicle: "Phương tiện",
+    search_ph: "Tìm #ID, loại...",
+    empty_active: "Không có cảnh báo đang diễn ra", empty_all: "Chưa có cảnh báo nào",
+    cap_note: n => `Đang hiển thị ${n} cảnh báo gần nhất (tải CSV để xem đầy đủ)`,
+    pill_alert: "Có vi phạm", pill_ok: "Bình thường", no_viol: "Không có vi phạm",
+    ids_since: n => `${n} người từ khi chạy`, vehicles_n: n => ` · ${n} phương tiện`,
+    on: "bật", off: "tắt", fall_w: "Té ngã", veh_w: "Phương tiện", no_zone_s: "chưa có vùng cấm",
+    no_zone: "Chưa có vùng cấm — bấm Vẽ vùng cấm", no_zone_v: "Chưa có vùng cấm",
+    zin: k => `${k} người vào`, zfree: "trống",
+    dirty: "Chưa áp dụng", applying: "Đang nạp mô hình…", applied: "Đã áp dụng",
+    map_l: "mAP50-95", imgsz_l: "Cỡ ảnh", na_class: "Mô hình hiện tại không có lớp này",
+    veh_model: "Mô hình xe", veh_classes: "Lớp xe", all_classes: "mọi lớp",
+    webcam: "Webcam (0)", src_other: "Nguồn khác…", src_dlg_t: "Nhập nguồn video khác", src_open: "Mở nguồn",
+    src_prompt: "Đường dẫn tệp video (.mp4, .avi, .mkv...), số webcam (0, 1...) hoặc URL rtsp:// / http://",
+    src_switching: "Đang chuyển nguồn…", src_err: "Không mở được nguồn: ", save_err: "Lưu vùng thất bại: ",
+    zoom_help: "Cuộn chuột để phóng to/thu nhỏ · Kéo để di chuyển · Nhấp đúp để về 1×",
+    person: "Người", alert_no: "Cảnh báo", active_tag: "Đang diễn ra",
+    now: "vừa xong", s_ago: n => `${n} giây trước`, m_ago: n => `${n} phút trước`, sec: s => `${s.toFixed(1)}s`,
+    zone_t: z => `Vào vùng cấm ${z}`, zone_s: z => `vùng ${z}`, fall_t: "Phát hiện té ngã", fall_s: "té ngã", fall_tag: "Té ngã",
+    veh_t: c => `Ở gần ${c}`, veh_s: c => `gần ${c}`, veh_tag: "Xe", veh_idle: " (đứng yên)",
     ppe_t: { no_helmet: "Không đội mũ bảo hộ", no_hi_vis: "Không mặc áo phản quang", no_glove: "Không đeo găng tay", no_shoe: "Không mang giày kín" },
-    ppe_s: { no_helmet: "không mũ BH", no_hi_vis: "không áo PQ", no_glove: "tay trần", no_shoe: "chân hở" },
-    zone_t: z => `Vào vùng cấm ${z}`, zone_s: z => `trong ${z}`, fall_t: "Phát hiện té ngã", fall_s: "té ngã",
-    veh_t: v => `Ở gần ${v}`, veh_idle: " (đứng yên)", veh_s: v => `gần ${v}`, fall_tag: "TÉ NGÃ", veh_tag: "XE",
-    zfree: "trống", zin: n => `có ${n} người`, no_zone: "Chưa có vùng — bấm <b>Vẽ vùng cấm</b> để vẽ", no_zone_v: "Chưa có vùng cấm",
-    on: "bật", off: "tắt", fall_w: "té ngã", veh_w: "phương tiện", no_zone_s: "chưa có vùng",
-    dirty: "Chưa áp dụng", applying: "Đang áp dụng…", applied: "Đã áp dụng ✓", save_err: "Lưu vùng lỗi: ",
-    map_l: "mAP50-95", imgsz_l: "imgsz suy luận", na_class: "Model không có lớp này",
-    veh_model: "Model 2", veh_classes: "lớp", all_classes: "mọi lớp của model",
-    cls: { hard_hat: "Mũ bảo hộ", other_hat: "Mũ thường", bare_head: "Đầu trần", no_helmet: "Không mũ BH", hi_vis: "Áo phản quang", no_hi_vis: "Không áo PQ",
+    ppe_s: { no_helmet: "thiếu mũ", no_hi_vis: "thiếu áo", no_glove: "thiếu găng", no_shoe: "chân hở" },
+    cls: { hard_hat: "Mũ bảo hộ", other_hat: "Mũ thường", bare_head: "Đầu trần", no_helmet: "Thiếu mũ", hi_vis: "Áo phản quang", no_hi_vis: "Không áo",
            glove: "Găng tay", no_glove: "Tay trần", shoe: "Giày kín", no_shoe: "Chân hở" },
     item: { helmet: "Mũ bảo hộ", hi_vis: "Áo phản quang", glove: "Găng tay", shoe: "Giày kín" },
-    veh: { car: "ô tô", truck: "xe tải", bus: "xe buýt", motorcycle: "xe máy", excavator: "máy xúc", dump_truck: "xe ben",
-           loader: "xe xúc lật", wheel_loader: "xe xúc lật", roller: "xe lu", crane: "xe cẩu", forklift: "xe nâng",
-           concrete_mixer: "xe trộn bê tông", bulldozer: "xe ủi", drill_rig: "máy khoan", vehicle: "phương tiện" },
+    veh: { excavator: "máy xúc", dump_truck: "xe ben", wheel_loader: "máy xúc lật", bulldozer: "máy ủi",
+           drill_rig: "máy khoan", forklift: "xe nâng", car: "ô tô", crane: "cần trục", truck: "xe tải", bus: "xe buýt", motorcycle: "xe máy" },
+    session_cleared: "Danh sách phiên mới đã được đồng bộ",
   },
   en: {
-    brand: "Safety Monitor", brand_sub: "PPE · zones · falls · vehicles",
-    clear: "ALL CLEAR", alert: "ALERT", connecting: "Connecting…", live_conn: "Live", lost: "Disconnected, retrying…",
-    sound: "Sound", sound_tip: "Beep on new alert", csv_tip: "Download all events (CSV)", perf_read: "cam wait", perf_proc: "proc", view_only: "View only", clear_tip: "Clear list: hide finished alerts, restart the count (CSV keeps everything)",
+    brand: "Safety monitor",
+    clear: "CLEAR", alert: "ALERT", connecting: "Connecting…", live_conn: "Live", lost: "Connection lost, retrying…",
+    sound: "Sound", sound_tip: "Beep on new alerts", csv_tip: "Download all events (CSV)",
+    perf_read: "cam wait", perf_proc: "proc", view_only: "View only", switch_admin: "Admin sign-in",
+    clear_tip: "Clear list: hide ended alerts and reset session counter (CSV keeps all)",
+    cam_lost: "Camera signal lost", cam_reconn: "Attempting automatic reconnect…",
     settings: "Settings", checks: "Checks", chk_zone: "Restricted zone", always_on: "always on", chk_ppe: "Missing PPE",
-    needs_pose: "needs pose", chk_fall: "Fall", beta: "beta",
-    ppe_model: "PPE model", m_change: "Change…", m_title: "Select PPE model", m_opts: "Options", m_cancel: "Cancel",
-    m_note: "Options reflect the .pt and TensorRT engine files available on this machine.",
-    m_prec: "Precision", m_rt: "Device / runtime", m_nofile: "no files found", m_run: "Runs on",
-    m_hint: { cpu: "CPU is FP32 only and slow – for comparison.", gpu: "PyTorch GPU. FP16 only helps on GPUs with tensor cores (RTX, Jetson Orin); on a GTX 1660S FP16 measured slower than FP32 (16 vs 30 FPS).",
-              trt: "TensorRT: engine built for this GPU, fastest. INT8 is faster still but may lose some accuracy.",
-              nogpu: "No NVIDIA GPU on this machine: CPU only.", noeng: "This model has no TensorRT engine on this machine yet." }, required: "Required PPE", thresholds: "Thresholds", thr_ppe: "PPE box conf",
+    needs_pose: "uses pose", chk_fall: "Fall", beta: "beta",
+    ppe_model: "PPE model", m_change: "Change…", m_title: "Choose PPE model", m_opts: "Options", m_cancel: "Cancel",
+    m_note: "Listed from files available on this machine: .pt and TensorRT engines in weights.",
+    m_prec: "Precision", m_rt: "Device / runtime", m_nofile: "missing file", m_run: "Run",
+    m_hint: {
+      cpu: "CPU is FP32 only and slow — for comparison.",
+      gpu: "PyTorch GPU. FP16 is faster on tensor-core GPUs (RTX, Jetson Orin); on a GTX 1660S FP16 measured slower than FP32 (16 vs 30 FPS).",
+      trt: "TensorRT engine exported for this GPU — fastest. INT8 is faster still with slight accuracy drop.",
+      nogpu: "No NVIDIA GPU on this machine: CPU only.",
+      noeng: "No TensorRT engine exported for this model on this machine."
+    },
+    required: "Required PPE", thresholds: "Thresholds", thr_ppe: "PPE box conf",
     thr_person: "Person conf", thr_veh: "Vehicle conf", apply: "Apply",
-    apply_note: "Switching models takes a few seconds; person IDs restart when pose is toggled. Settings are saved for next time.",
-    legend: "Color legend",
-    legend_note: 'Person box: <b style="color:var(--green-t)">green</b> normal · <b style="color:var(--amber)">orange</b> pending · <b style="color:var(--red-t)">red</b> alerting. Thick PPE box = assigned to that person. <b style="color:#9333EA">Purple</b> box = vehicle.',
-    src_label: "Video", src_other: "Enter path / rtsp…", webcam: "Webcam (0)", src_prompt: "Video path, 0 (webcam) or rtsp://…", src_switching: "Switching video…", src_err: "Could not switch: ", zoom_help: "Scroll on video: zoom · drag: pan · double-click: reset to 1×",
-    live: "LIVE", editing: "EDITING ZONES · PAUSED", draw_zones: "Draw zones", undo: "Undo", clear_all: "Clear all",
-    cancel: "Cancel", save_zones: "Save zones",
-    zone_help: "<span><kbd>Click</kbd> add point</span><span><kbd>Click 1st point</kbd> close zone</span><span><kbd>Drag</kbd> move point</span><span><kbd>Click edge</kbd> insert point</span><span><kbd>Right-click</kbd> delete point / zone</span><span><kbd>Z</kbd> undo</span><span><kbd>Enter</kbd> save</span><span><kbd>Esc</kbd> cancel</span>",
-    kpi_alert: "Active alerts", kpi_people: "People in view", kpi_events: "Alerts this session",
-    kpi_events_sub: "stored in data/events.db", kpi_lat: "Latency", kpi_lat_sub: "ms / frame",
-    ids_since: n => `${n} IDs since start`, vehicles_n: n => ` · ${n} vehicles`, no_viol: "no violations",
-    pill_ok: "CLEAR", pill_alert: "ALERT",
-    alerts: "Alerts", tab_all: "All", tab_active: "Active", tab_zone: "Zone", tab_fall: "Fall",
-    tab_vehicle: "Vehicle", empty_all: "No alerts yet", empty_active: "No active alerts",
-    person: "Person", alert_no: "alert", active_tag: "ACTIVE",
-    sec: s => `${s.toFixed(1)} s`, now: "just now", s_ago: n => `${n}s ago`, m_ago: n => `${n}m ago`,
+    apply_note: "Changing model or toggling PPE reloads weights (a few seconds); person IDs restart when pose is toggled. Settings are saved for next time.",
+    legend: "Color legend", legend_note: 'Person box: <b style="color:var(--green-t)">green</b> normal · <b style="color:var(--amber)">orange</b> pending · <b style="color:var(--red-t)">red</b> alerting. Thick PPE box = assigned to that person. <b style="color:#9333EA">Purple</b> box = vehicle.',
+    live: "Live", editing: "Drawing zones · Paused", src_label: "Source",
+    draw_zones: "Draw zones", undo: "Undo", clear_all: "Clear all", cancel: "Cancel", save_zones: "Save zones",
+    zone_help: "<span><b>Tap / Click</b> add vertex</span><span><b>Close</b> on green ring</span><span><b>Drag</b> move vertex</span><span><b>Click edge</b> insert</span><span><b>Right-click</b> delete</span><span><kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel · <kbd>Z</kbd> undo</span>",
+    kpi_alert: "Active alerts", kpi_people: "People in frame", kpi_events: "Session alerts",
+    kpi_events_sub: "stored in data/events.db", kpi_lat: "Processing latency", kpi_lat_sub: "ms / frame",
+    alerts: "Alerts", tab_all: "All", tab_active: "Active", tab_zone: "Zone", tab_fall: "Fall", tab_vehicle: "Vehicle",
+    search_ph: "Search #ID, type...",
+    empty_active: "No active alerts", empty_all: "No alerts yet",
+    cap_note: n => `Showing latest ${n} alerts (download CSV for full history)`,
+    pill_alert: "Violation", pill_ok: "Normal", no_viol: "No violations",
+    ids_since: n => `${n} tracked since start`, vehicles_n: n => ` · ${n} vehicles`,
+    on: "on", off: "off", fall_w: "Fall", veh_w: "Vehicles", no_zone_s: "no zones",
+    no_zone: "No zones — click Draw zones", no_zone_v: "No zones",
+    zin: k => `${k} inside`, zfree: "clear",
+    dirty: "Unsaved changes", applying: "Loading model…", applied: "Applied",
+    map_l: "mAP50-95", imgsz_l: "Image size", na_class: "Current model does not have this class",
+    veh_model: "Vehicle model", veh_classes: "Vehicle classes", all_classes: "all classes",
+    webcam: "Webcam (0)", src_other: "Other source…", src_dlg_t: "Open custom video source", src_open: "Open",
+    src_prompt: "Video path (.mp4, .avi, .mkv...), webcam index (0, 1...) or rtsp:// / http:// URL",
+    src_switching: "Switching source…", src_err: "Cannot open source: ", save_err: "Failed to save zones: ",
+    zoom_help: "Scroll to zoom · Drag to pan · Double-click to reset",
+    person: "Person", alert_no: "Alert", active_tag: "Active",
+    now: "just now", s_ago: n => `${n}s ago`, m_ago: n => `${n}m ago`, sec: s => `${s.toFixed(1)}s`,
+    zone_t: z => `Entered zone ${z}`, zone_s: z => `zone ${z}`, fall_t: "Fall detected", fall_s: "fall", fall_tag: "Fall",
+    veh_t: c => `Near ${c}`, veh_s: c => `near ${c}`, veh_tag: "Vehicle", veh_idle: " (stopped)",
     ppe_t: { no_helmet: "No hard hat", no_hi_vis: "No hi-vis vest", no_glove: "No gloves", no_shoe: "No closed shoes" },
-    ppe_s: { no_helmet: "no hard hat", no_hi_vis: "no hi-vis", no_glove: "bare hand", no_shoe: "open shoes" },
-    zone_t: z => `Entered zone ${z}`, zone_s: z => `in ${z}`, fall_t: "Fall detected", fall_s: "fall",
-    veh_t: v => `Near ${v}`, veh_idle: " (idle)", veh_s: v => `near ${v}`, fall_tag: "FALL", veh_tag: "VEH",
-    zfree: "clear", zin: n => `${n} inside`, no_zone: "No zone yet — click <b>Draw zones</b>", no_zone_v: "No zone yet",
-    on: "on", off: "off", fall_w: "fall", veh_w: "vehicle", no_zone_s: "no zone",
-    dirty: "Not applied", applying: "Applying…", applied: "Applied ✓", save_err: "Save failed: ",
-    map_l: "mAP50-95", imgsz_l: "inference imgsz", na_class: "Model has no such class",
-    veh_model: "Model 2", veh_classes: "classes", all_classes: "all model classes",
+    ppe_s: { no_helmet: "no helmet", no_hi_vis: "no hi-vis", no_glove: "no gloves", no_shoe: "no shoes" },
     cls: { hard_hat: "Hard hat", other_hat: "Other hat", bare_head: "Bare head", no_helmet: "No hard hat", hi_vis: "Hi-vis", no_hi_vis: "No hi-vis",
            glove: "Glove", no_glove: "Bare hand", shoe: "Closed shoe", no_shoe: "Open shoe" },
     item: { helmet: "Hard hat", hi_vis: "Hi-vis vest", glove: "Gloves", shoe: "Closed shoes" },
     veh: { dump_truck: "dump truck", wheel_loader: "wheel loader", concrete_mixer: "concrete mixer", drill_rig: "drill rig" },
+    session_cleared: "Session list synced",
   },
 };
 let lang = localStorage.getItem("lang") || "vi";
 const T = k => I18N[lang][k] ?? I18N.vi[k];
-const vehName = v => { const [c, idle] = String(v).split("~");   // "excavator~idle" = gần xe đứng yên (mức nhẹ)
+const vehName = v => { const [c, idle] = String(v).split("~");
   return ((T("veh") || {})[c] || c.replace(/_/g, " ")) + (idle ? T("veh_idle") : ""); };
 const minor = e => e.type === "vehicle" && String(e.detail).endsWith("~idle");
 const ago = d => { const s = Math.max(0, (Date.now() - d) / 1000);
@@ -499,38 +579,72 @@ function setLang(l) {
   document.querySelectorAll("[data-i18n-html]").forEach(el => el.innerHTML = T(el.dataset.i18nHtml));
   document.querySelectorAll("[data-i18n-title]").forEach(el => el.title = T(el.dataset.i18nTitle));
   document.querySelectorAll("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", T(el.dataset.i18nAria)));
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => el.placeholder = T(el.dataset.i18nPlaceholder));
   document.title = T("brand");
   $("conn-t").textContent = T(connState);
-  for (const e of evs.values()) renderEvent(e, false);
+  for (const e of evs.values()) renderEvent(e, false, true);
   if (lastStatus) renderStatus(lastStatus);
   if (cur) renderSettings(cur, true);
+  renderBreakdown();
   applyFilter();
 }
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => setLang(b.dataset.lang));
 
-// ---------------------------------------------------------------- danh sách cảnh báo
+// ---------------------------------------------------------------- danh sách cảnh báo (có giới hạn DOM + tìm kiếm + thống kê)
 const list = $("events"), evs = new Map();
-let filter = "all", lastStatus = null, connState = "connecting";
-function renderEvent(e, isNew) {
+let filter = "all", searchQ = "", lastStatus = null, connState = "connecting", trimmed = false;
+
+function trimEvents() {
+  if (evs.size <= MAX_EVENTS) return;
+  const ids = [...evs.keys()];
+  for (const id of ids) {
+    if (evs.size <= MAX_EVENTS) break;
+    const item = evs.get(id);
+    if (!item.ongoing) {
+      item._li?.remove();
+      evs.delete(id);
+      trimmed = true;
+    }
+  }
+}
+
+function renderBreakdown() {
+  const counts = { ppe: 0, zone: 0, vehicle: 0, fall: 0 };
+  for (const e of evs.values()) if (counts[e.type] !== undefined) counts[e.type]++;
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  $("bd-wrap").hidden = total === 0;
+  if (!total) return;
+  const colors = { ppe: "var(--red)", zone: "var(--amber)", vehicle: "var(--purple)", fall: "#0EA5E9" };
+  const labels = { ppe: "PPE", zone: T("tab_zone"), vehicle: T("tab_vehicle"), fall: T("tab_fall") };
+  $("bd-bar").innerHTML = Object.entries(counts)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `<div class="bd-seg" style="width:${(n / total * 100).toFixed(1)}%;background:${colors[k]}"></div>`).join("");
+  $("bd-leg").innerHTML = Object.entries(counts)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `<span><i style="background:${colors[k]}"></i>${esc(labels[k])} <b>${n}</b></span>`).join("");
+}
+
+function renderEvent(e, isNew, skipMeta) {
   if (!e || e.id == null) return;
   const prev = evs.get(e.id);
   e._t = new Date(e.start_wall);
   evs.set(e.id, e);
-  let li = prev && prev._li || e._li;
+  let li = (prev && prev._li) || e._li;
   if (!li) { li = document.createElement("li"); list.prepend(li); }
   e._li = li;
   li.className = "ev" + (e.ongoing ? " active" : "") + (isNew ? " new" : "") + (minor(e) ? " minor" : "");
   li.innerHTML = `
-    <div class="thumb">${e.snapshot ? `<img src="${e.snapshot}" loading="lazy" alt="">` : ""}<span class="z">${esc(tagOf(e))}</span></div>
+    <div class="thumb">${e.snapshot ? `<img src="${esc(e.snapshot)}" loading="lazy" alt="">` : ""}<span class="z">${esc(tagOf(e))}</span></div>
     <div class="body">
-      <div class="t"><svg class="i"><use href="${icon(e)}"/></svg>${esc(title(e))}
-        <span class="tag ${e.ongoing ? "live" : "done"}" data-dur></span></div>
+      <div class="t"><svg class="i"><use href="${icon(e)}"/></svg><span>${esc(title(e))}</span>
+        <span class="dur ${e.ongoing ? "live" : "done"}" data-dur></span></div>
       <div class="m">${T("person")} #${e.track_id} · <span data-ago></span></div>
-      <div class="m num">${clock(e._t)} · ${T("alert_no")} #${e.id}</div>
+      <div class="m num">${clock(e._t)} · #${e.id}</div>
     </div>`;
   li.querySelector(".thumb").onclick = () => openLb(e);
-  tick(); applyFilter();
+  if (!skipMeta) { trimEvents(); renderBreakdown(); tick(); applyFilter(); }
 }
+
 function tick() {
   let active = 0;
   for (const e of evs.values()) {
@@ -544,24 +658,39 @@ function tick() {
   $("clock").textContent = clock(new Date());
 }
 setInterval(tick, 1000);
+
 function applyFilter() {
   let shown = 0;
+  const q = searchQ.trim().toLowerCase();
   for (const e of evs.values()) {
-    const ok = filter === "all" || (filter === "active" ? e.ongoing : e.type === filter);
-    e._li.style.display = ok ? "" : "none"; shown += ok;
+    const matchTab = filter === "all" || (filter === "active" ? e.ongoing : e.type === filter);
+    const hay = `#${e.track_id} #${e.id} ${title(e)} ${e.detail || ""} ${e.type}`.toLowerCase();
+    const ok = matchTab && (!q || hay.includes(q));
+    e._li.style.display = ok ? "" : "none";
+    shown += ok ? 1 : 0;
   }
   $("empty").style.display = shown ? "none" : "";
   $("empty-t").textContent = filter === "active" ? T("empty_active") : T("empty_all");
+  $("cap-note").hidden = !trimmed;
+  if (trimmed) $("cap-note").textContent = T("cap_note")(MAX_EVENTS);
 }
-$("evclear").onclick = async () => {   // ẩn cảnh báo đã kết thúc, đếm lại từ đầu; DB / CSV vẫn giữ
-  await fetch("/api/events/new-session", { method: "POST" });
+
+function clearEndedLocal() {
   for (const [id, e] of evs) if (!e.ongoing) { e._li.remove(); evs.delete(id); }
-  tick(); applyFilter();
+  trimmed = false;
+  renderBreakdown(); tick(); applyFilter();
+}
+
+$("evclear").onclick = async () => {
+  await fetch("/api/events/new-session", { method: "POST" });
+  clearEndedLocal();
 };
+$("evsearch").oninput = e => { searchQ = e.target.value; applyFilter(); };
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("act", x === b));
   filter = b.dataset.f; applyFilter();
 });
+
 function openLb(e) {
   if (!e.snapshot) return;
   $("lb-img").src = e.snapshot;
@@ -569,6 +698,7 @@ function openLb(e) {
   $("lb").classList.add("open");
 }
 $("lb").onclick = () => $("lb").classList.remove("open");
+
 function toast(e) {
   const t = document.createElement("div");
   t.className = "toast";
@@ -576,48 +706,80 @@ function toast(e) {
     <div style="color:var(--mute);font-size:12px">${T("person")} #${e.track_id} · ${clock(new Date(e.start_wall))}</div></div>`;
   $("toasts").prepend(t); setTimeout(() => t.remove(), 5000);
 }
+function notify(msg, isErr) {
+  const t = document.createElement("div");
+  t.className = "toast" + (isErr ? "" : " info");
+  t.innerHTML = `<svg class="i"><use href="${isErr ? "#i-shield" : "#i-check"}"/></svg><div>${esc(msg)}</div>`;
+  $("toasts").prepend(t); setTimeout(() => t.remove(), 4500);
+}
+
+async function syncSessionEvents() {
+  try {
+    const items = await fetch("/api/events?limit=200&session=true").then(r => r.json());
+    const freshIds = new Set(items.map(x => x.id));
+    for (const [id, e] of evs) {
+      if (!freshIds.has(id)) { e._li?.remove(); evs.delete(id); }
+    }
+    items.reverse().forEach(e => renderEvent(e, false, true));
+    trimEvents(); renderBreakdown(); tick(); applyFilter();
+  } catch (e) {}
+}
 
 // ---------------------------------------------------------------- trạng thái
 function renderStatus(s) {
-  if (!s.active) return;                            // server chưa xử lý xong frame đầu
+  if (!s.active) return;
   lastStatus = s;
   $("src").textContent = s.source;
-  const n = s.active.length, alert = n > 0, f = s.features || {};
+  $("cam-lost").classList.toggle("show", s.camera_ok === false);
+  const n = s.active.length, alertOn = n > 0, f = s.features || {};
   $("v-alert").textContent = n; $("v-people").textContent = s.n_people;
   $("s-people").textContent = T("ids_since")(s.total_ids) + (f.vehicle ? T("vehicles_n")(s.n_vehicles || 0) : "");
   $("v-events").textContent = s.events_total;
   document.querySelector('[data-f="vehicle"]').hidden = !f.vehicle;
   $("v-lat").textContent = Math.round(s.latency_ms);
-  $("s-alert").textContent = alert ? s.active.map(a => `#${a.id} ${short(a)}`).join(", ") : T("no_viol");
-  $("k-alert").className = "card kpi " + (alert ? "hot" : "ok");
-  $("k-pill").className = "pill " + (alert ? "danger" : "ok"); $("k-pill").textContent = alert ? T("pill_alert") : T("pill_ok");
+  $("s-alert").textContent = alertOn ? s.active.map(a => `#${a.id} ${short(a)}`).join(", ") : T("no_viol");
+  $("k-alert").className = "card kpi " + (alertOn ? "hot" : "");
+  $("k-pill").className = "kstate " + (alertOn ? "danger" : "ok");
+  $("k-pill").textContent = alertOn ? T("pill_alert") : T("pill_ok");
   $("perf").textContent = `${s.fps} FPS · ${s.frame_size[0]}×${s.frame_size[1]}`
     + (s.read_ms != null ? ` · ${T("perf_read")} ${Math.round(s.read_ms)} ms · ${T("perf_proc")} ${Math.round(s.latency_ms)} ms` : "");
-  $("state").className = "state " + (alert ? "alert" : "clear");
-  $("state-ic").setAttribute("href", alert ? "#i-shield" : "#i-check");
-  $("state-t").textContent = alert ? T("alert") : T("clear");
+  $("state").className = "state " + (alertOn ? "alert" : "clear");
+  $("state-ic").setAttribute("href", alertOn ? "#i-shield" : "#i-check");
+  $("state-t").textContent = alertOn ? T("alert") : T("clear");
   const onoff = v => v ? T("on") : T("off");
-  $("state-s").textContent = alert ? "· " + s.active.map(a => `#${a.id} ${short(a)}`).join(", ")
+  $("state-s").textContent = alertOn ? "· " + s.active.map(a => `#${a.id} ${short(a)}`).join(", ")
     : `· PPE ${onoff(f.ppe)} · ${T("fall_w")} ${onoff(f.fall)}${f.vehicle ? ` · ${T("veh_w")} ${T("on")}` : ""}`
       + (s.ppe_model ? ` · ${s.ppe_model}` : "") + (s.n_zones ? "" : ` · ${T("no_zone_s")}`);
+  if (s.camera_ok === false) {        // mất hình: không được báo "AN TOÀN"
+    $("state").className = "state alert"; $("state-ic").setAttribute("href", "#i-shield");
+    $("state-t").textContent = T("cam_lost"); $("state-s").textContent = "";
+  }
   const per = {};
   s.active.filter(a => a.type === "zone").forEach(a => per[a.detail] = (per[a.detail] || 0) + 1);
   $("zchips").innerHTML = s.n_zones
     ? Array.from({ length: s.n_zones }, (_, i) => {
         const k = per["Z" + (i + 1)] || 0;
-        return `<span class="zchip ${k ? "hot" : ""}"><b>Z${i + 1}</b>${k ? T("zin")(k) : T("zfree")}</span>`;
+        return `<span class="zitem ${k ? "hot" : ""}"><b>Z${i + 1}</b> ${k ? T("zin")(k) : T("zfree")}</span>`;
       }).join("")
-    : `<span class="src" style="font-family:inherit">${T(document.body.classList.contains("viewer") ? "no_zone_v" : "no_zone")}</span>`;
+    : `<span>${T(document.body.classList.contains("viewer") ? "no_zone_v" : "no_zone")}</span>`;
 }
 
+// ---------------------------------------------------------------- âm thanh (đóng AudioContext sạch khi tắt)
 let audio = null;
-$("sound").onclick = () => {
-  audio = audio ? null : new AudioContext();
+$("sound").onclick = async () => {
+  if (audio) {
+    try { await audio.close(); } catch (e) {}
+    audio = null;
+  } else {
+    audio = new AudioContext();
+    if (audio.state === "suspended") await audio.resume();
+  }
   $("sound").classList.toggle("on", !!audio);
   $("snd-ic").setAttribute("href", audio ? "#i-vol" : "#i-mute");
 };
 function beep() {
   if (!audio) return;
+  if (audio.state === "suspended") audio.resume().catch(() => {});
   [0, 0.18].forEach(dt => {
     const o = audio.createOscillator(), g = audio.createGain();
     o.frequency.value = 880; g.gain.value = 0.15;
@@ -627,9 +789,9 @@ function beep() {
 }
 
 // ---------------------------------------------------------------- cài đặt (model, ngưỡng, bật/tắt)
-let models = [], cur = null, gpu = null, pick = null;   // pick = {i, rt, prec}: lựa chọn trong hộp Chọn model
+let models = [], cur = null, gpu = null, pick = null;
 const RT_L = { cpu: "CPU", gpu: "GPU", trt: "TensorRT" };
-function choice(m, rt, prec) {     // -> {weights, runtime} hoặc null nếu tổ hợp không chạy được trên máy này
+function choice(m, rt, prec) {
   const f = m.files || { pt: m.id };
   if (rt === "cpu") return prec === "fp32" && f.pt ? { weights: f.pt, runtime: "cpu" } : null;
   if (!gpu) return null;
@@ -637,7 +799,7 @@ function choice(m, rt, prec) {     // -> {weights, runtime} hoặc null nếu t�
   const e = prec === "fp32" ? null : f["trt_" + prec];
   return e ? { weights: e, runtime: "trt" } : null;
 }
-function fromWeights(path, runtime) {   // file + runtime đang chạy -> {i, rt, prec}
+function fromWeights(path, runtime) {
   const i = models.findIndex(m => Object.values(m.files || { pt: m.id }).includes(path) || m.id === path);
   if (/\.engine$/.test(path || "")) return { i, rt: "trt", prec: /int8/i.test(path) ? "int8" : "fp16" };
   return { i, rt: runtime === "cpu" ? "cpu" : "gpu", prec: runtime === "gpu_fp16" ? "fp16" : "fp32" };
@@ -646,8 +808,7 @@ const runName = p => `${RT_L[p.rt]} ${p.prec.toUpperCase()}`;
 function tags(m) {
   const f = m.files || { pt: m.id }, trt = ["fp16", "int8"].filter(k => f["trt_" + k]);
   if (!f.pt && !trt.length) return `[${T("m_nofile")}]`;
-  return `[PT${f.pt ? " ✓" : " –"}, TRT: ${trt.length ? trt.join(",") : "–"}]` +
-         `${m.map != null ? ` · ${m.map}` : ""} · ${m.imgsz || 640}`;
+  return `[PT${f.pt ? " ✓" : " –"}, TRT: ${trt.length ? trt.join(",") : "–"}]${m.map != null ? ` · ${m.map}` : ""} · ${m.imgsz || 640}`;
 }
 function drawDlg() {
   $("mlist").innerHTML = models.map((m, i) =>
@@ -667,7 +828,7 @@ function drawDlg() {
   $("mhint").textContent = !gpu ? h.nogpu : h[pick.rt] + (f && !(f.trt_fp16 || f.trt_int8) ? " " + h.noeng : "");
   $("mok").disabled = !(m && choice(m, pick.rt, pick.prec));
 }
-function fixPick() {   // đổi model / runtime -> nhảy sang tổ hợp hợp lệ gần nhất (ưu tiên TensorRT FP16 > GPU FP16 > ...)
+function fixPick() {
   const m = models[pick.i]; if (!m) return;
   if (choice(m, pick.rt, pick.prec)) return;
   const prefs = [[pick.rt, "fp16"], [pick.rt, "fp32"], [pick.rt, "int8"], ["trt", "fp16"], ["gpu", "fp16"], ["gpu", "fp32"], ["cpu", "fp32"]];
@@ -676,11 +837,11 @@ function fixPick() {   // đổi model / runtime -> nhảy sang tổ hợp hợp
 }
 document.querySelectorAll('#mdlg input[name="rt"]').forEach(r => r.onchange = () => { pick.rt = r.value; fixPick(); drawDlg(); });
 document.querySelectorAll('#mdlg input[name="prec"]').forEach(r => r.onchange = () => { pick.prec = r.value; drawDlg(); });
-let chosen = null;     // {weights, runtime, imgsz, label} đã bấm OK, chờ Áp dụng
+let chosen = null;
 $("mpick").onclick = () => {
   pick = chosen ? fromWeights(chosen.weights, chosen.runtime) : fromWeights(cur?.ppe_weights, cur?.ppe_runtime);
   if (pick.i < 0) pick = { i: 0, rt: "trt", prec: "fp16" };
-  fixPick(); drawDlg(); $("mdlg").showModal();
+  fixPick(); drawDlg(); $("mdlg").returnValue = ""; $("mdlg").showModal();
 };
 $("mdlg").onclose = () => {
   if ($("mdlg").returnValue !== "ok") return;
@@ -701,8 +862,8 @@ function modelInfo() {
   const m = models[p.i];
   $("mpick-t").textContent = m ? `${m.label} · ${runName(p)}` : ($("model").value.split("/").pop() || "–");
   $("minfo").innerHTML = m
-    ? `${T("map_l")}${m.map_test ? ` (${m.map_test} test)` : ""}: <b>${m.map ?? "–"}</b><br>${T("imgsz_l")}: <b>${m.imgsz || cur?.ppe_imgsz || 640}</b><br>` +
-      `${T("m_run")}: <b>${p.rt === "cpu" ? "CPU" : esc(gpu || "GPU")} (${runName(p)})</b>`
+    ? `${T("map_l")}${m.map_test ? ` (${esc(m.map_test)} test)` : ""}: <b>${m.map ?? "–"}</b><br>${T("imgsz_l")}: <b>${m.imgsz || cur?.ppe_imgsz || 640}</b><br>` +
+      `${T("m_run")}: <b>${p.rt === "cpu" ? "CPU" : esc(gpu || "GPU")} (${esc(runName(p))})</b>`
     : "–";
 }
 function renderSettings(s, keepInputs) {
@@ -718,16 +879,16 @@ function renderSettings(s, keepInputs) {
   $("items").innerHTML = Object.entries(T("item")).map(([k, v]) => {
     const na = !s.items.includes(k);
     return `<label class="tog ${na ? "dis" : ""}" title="${na ? T("na_class") : ""}">
-      <input type="checkbox" data-item="${k}" data-na="${na ? 1 : 0}" ${checked.includes(k) ? "checked" : ""}>${v}</label>`;
+      <input type="checkbox" data-item="${k}" data-na="${na ? 1 : 0}" ${checked.includes(k) ? "checked" : ""}>${esc(v)}</label>`;
   }).join("");
   document.querySelectorAll("#items input").forEach(c => c.onchange = markDirty);
   $("legend").innerHTML = Object.entries(s.legend).map(([k, c]) =>
-    `<span><i style="background:${c}"></i>${T("cls")[k] || k}</span>`).join("")
-    + (s.features.vehicle ? `<span><i style="background:#a050c8"></i>${T("veh_w")}</span>` : "");
+    `<span><i style="background:${c}"></i>${esc(T("cls")[k] || k)}</span>`).join("")
+    + (s.features.vehicle ? `<span><i style="background:#a050c8"></i>${esc(T("veh_w"))}</span>` : "");
   const vm = String(s.vehicle_model || "").split(/[\\/]/).pop();
-  $("vinfo").style.display = $("veh-thr").style.display = s.features.vehicle ? "" : "none";   // config tắt xe -> ẩn
+  $("vinfo").style.display = $("veh-thr").style.display = s.features.vehicle ? "" : "none";
   $("vinfo").innerHTML = `${T("veh_model")}: <b>${esc(vm)}</b><br>${T("veh_classes")}: <b>${
-    s.vehicle_classes ? s.vehicle_classes.map(vehName).join(", ") : T("all_classes")}</b>`;
+    s.vehicle_classes ? esc(s.vehicle_classes.map(vehName).join(", ")) : T("all_classes")}</b>`;
   if (!keepInputs) { $("model").value = s.ppe_weights || ""; chosen = null; }
   modelInfo(); syncEnabled();
 }
@@ -740,7 +901,7 @@ async function loadSettings() {
 $("f-ppe").onchange = $("f-fall").onchange = markDirty;
 for (const [id, o] of [["pconf", "o-pconf"], ["hconf", "o-hconf"], ["vconf", "o-vconf"]])
   $(id).oninput = () => { $(o).textContent = pct($(id).value); fillRange(id); markDirty(); };
-function fillRange(id) {   // phần đã kéo của thanh trượt tô xanh (appearance:none mất phần tô mặc định)
+function fillRange(id) {
   const r = $(id), p = (r.value - (r.min || 0)) / ((r.max || 100) - (r.min || 0)) * 100;
   r.style.background = `linear-gradient(to right, var(--green) ${p}%, var(--muted) ${p}%)`;
 }
@@ -754,8 +915,7 @@ $("apply").onclick = async () => {
   if (ppe && chosen) { body.ppe_weights = chosen.weights; body.ppe_runtime = chosen.runtime; if (chosen.imgsz) body.ppe_imgsz = chosen.imgsz; }
   $("apply").disabled = true; $("amsg").className = "msg"; $("amsg").textContent = T("applying");
   try {
-    const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
-                                              body: JSON.stringify(body) });
+    const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
     renderSettings(await r.json());
     $("amsg").className = "msg"; $("amsg").textContent = T("applied");
@@ -764,8 +924,8 @@ $("apply").onclick = async () => {
   } finally { $("apply").disabled = false; }
 };
 
-// ---------------------------------------------------------------- vẽ vùng cấm (toạ độ chuẩn hoá 0..1)
-const cv = $("cv"), ctx = cv.getContext("2d"), img = $("video"), SNAP = 12;
+// ---------------------------------------------------------------- vẽ vùng cấm (Pointer Events: chuột + cảm ứng)
+const cv = $("cv"), ctx = cv.getContext("2d"), img = $("video"), SNAP = 14;
 let zones = [], backup = [], curPoly = [], drag = null, mouse = null, editing = false;
 const DPR = () => devicePixelRatio || 1;
 const W = () => cv.width, H = () => cv.height;
@@ -773,9 +933,11 @@ const toPx = p => [p[0] * W(), p[1] * H()];
 const poly = zi => zi === -1 ? curPoly : zones[zi];
 function resize() {
   const r = img.getBoundingClientRect();
-  cv.width = r.width * DPR(); cv.height = r.height * DPR(); draw();
+  if (!r.width || !r.height) return;
+  cv.width = Math.round(r.width * DPR()); cv.height = Math.round(r.height * DPR()); draw();
 }
 new ResizeObserver(resize).observe(img);
+img.addEventListener("load", () => { if (editing) resize(); });
 function evPt(e) {
   const r = cv.getBoundingClientRect();
   return [Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1),
@@ -807,17 +969,23 @@ function inside(p, z) {
         p[0] < (z[j][0] - z[i][0]) * (p[1] - z[i][1]) / (z[j][1] - z[i][1]) + z[i][0]) c = !c;
   return c;
 }
-cv.addEventListener("mousedown", e => {
-  if (e.button !== 0) return;
+cv.addEventListener("pointerdown", e => {
+  if (e.button !== 0 && e.pointerType === "mouse") return;
+  cv.setPointerCapture(e.pointerId);
   const p = evPt(e), hit = vertexAt(p);
+  mouse = p;
   if (hit && hit[0] === -1 && hit[1] === 0 && curPoly.length >= 3) { zones.push(curPoly); curPoly = []; }
   else if (hit) drag = hit;
-  else { const ed = edgeAt(p);
-    if (ed) { zones[ed[0]].splice(ed[1] + 1, 0, p); drag = [ed[0], ed[1] + 1]; } else curPoly.push(p); }
+  else {
+    const ed = edgeAt(p);
+    if (ed) { zones[ed[0]].splice(ed[1] + 1, 0, p); drag = [ed[0], ed[1] + 1]; }
+    else curPoly.push(p);
+  }
   draw();
 });
-cv.addEventListener("mousemove", e => { mouse = evPt(e); if (drag) poly(drag[0])[drag[1]] = mouse; draw(); });
-addEventListener("mouseup", () => { drag = null; });
+cv.addEventListener("pointermove", e => { mouse = evPt(e); if (drag) poly(drag[0])[drag[1]] = mouse; draw(); });
+cv.addEventListener("pointerup", () => { drag = null; });
+cv.addEventListener("pointercancel", () => { drag = null; });
 cv.addEventListener("contextmenu", e => {
   e.preventDefault();
   const p = evPt(e), hit = vertexAt(p);
@@ -853,8 +1021,8 @@ function draw() {
 async function startEdit() {
   const z = await (await fetch("/api/zones")).json();
   zones = z.zones; backup = JSON.parse(JSON.stringify(zones)); curPoly = [];
-  img.src = "/frame.jpg?" + Date.now();          // vẽ trên 1 frame sạch (không box)
-  zReset();                                      // vẽ vùng ở 1× (toạ độ canvas = toạ độ ảnh)
+  img.src = "/frame.jpg?" + Date.now();
+  zReset();
   editing = true; $("vpanel").classList.add("editing"); resize();
 }
 function stopEdit() {
@@ -863,9 +1031,8 @@ function stopEdit() {
 }
 async function save() {
   if (curPoly.length >= 3) zones.push(curPoly);
-  const r = await fetch("/api/zones", { method: "PUT", headers: { "Content-Type": "application/json" },
-                                        body: JSON.stringify({ zones }) });
-  if (!r.ok) { alert(T("save_err") + await r.text()); return; }
+  const r = await fetch("/api/zones", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ zones }) });
+  if (!r.ok) { notify(T("save_err") + await r.text(), true); return; }
   stopEdit();
 }
 function undo() { if (curPoly.length) curPoly.pop(); else if (zones.length) curPoly = zones.pop(); draw(); }
@@ -874,13 +1041,13 @@ $("clear").onclick = () => { zones = []; curPoly = []; draw(); };
 $("cancel").onclick = () => { zones = backup; stopEdit(); };
 addEventListener("keydown", e => {
   if (e.key === "Escape" && $("lb").classList.contains("open")) { $("lb").classList.remove("open"); return; }
-  if (!editing) return;
+  if (!editing || e.target.closest?.("input, select, dialog")) return;   // đang gõ ở ô khác: không phải phím tắt vẽ vùng
   if (e.key === "Enter") save();
   else if (e.key === "Escape") { zones = backup; stopEdit(); }
   else if (e.key === "z" || e.key === "Backspace") { e.preventDefault(); undo(); }
 });
 
-// ---------------------------------------------------------------- phóng to / kéo trong khung video (chỉ hiển thị)
+// ---------------------------------------------------------------- phóng to / kéo video
 const stage = $("stage"), zw = $("zw");
 let zs = 1, zx = 0, zy = 0, pan = null;
 function zApply() {
@@ -912,7 +1079,7 @@ stage.addEventListener("dblclick", e => { if (!editing && !e.target.closest(".zc
 $("zin").onclick = () => zCenter(1.5); $("zout").onclick = () => zCenter(1 / 1.5); $("z1").onclick = zReset;
 addEventListener("resize", zApply);
 
-// ---------------------------------------------------------------- đổi video
+// ---------------------------------------------------------------- đổi video (dùng <dialog> thay prompt/alert)
 let srcCur = "";
 async function loadSources() {
   const d = await (await fetch("/api/sources")).json();
@@ -927,23 +1094,37 @@ async function loadSources() {
     + `<option value="0">${T("webcam")}</option><option value="__other">${T("src_other")}</option>`;
   $("srcsel").value = d.current;
 }
-$("srcsel").onchange = async () => {
-  let v = $("srcsel").value;
-  if (v === "__other") { v = prompt(T("src_prompt"), ""); if (!v) { $("srcsel").value = srcCur; return; } }
+async function switchSource(v) {
   $("srcsel").disabled = true; $("src").textContent = T("src_switching");
   try {
-    const r = await fetch("/api/source", { method: "PUT", headers: { "Content-Type": "application/json" },
-                                           body: JSON.stringify({ source: v }) });
+    const r = await fetch("/api/source", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: v }) });
     if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
     zReset(); img.src = "/video?" + Date.now();
-  } catch (err) { alert(T("src_err") + (err.message || err)); }
-  finally { $("srcsel").disabled = false; loadSources(); }
+  } catch (err) {
+    notify(T("src_err") + (err.message || err), true);
+  } finally { $("srcsel").disabled = false; loadSources(); }
+}
+$("srcsel").onchange = () => {
+  const v = $("srcsel").value;
+  if (v === "__other") {
+    $("srcinp").value = ""; $("srcdlg").returnValue = "";
+    $("srcdlg").showModal(); $("srcinp").focus();
+    return;
+  }
+  switchSource(v);
+};
+// Enter trong form bấm nút submit đầu tiên (✕) -> tự đóng với "ok"
+$("srcinp").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("srcdlg").close("ok"); } };
+$("srcdlg").onclose = () => {
+  const v = $("srcinp").value.trim();
+  if ($("srcdlg").returnValue === "ok" && v) switchSource(v);
+  else $("srcsel").value = srcCur;
 };
 
 // ---------------------------------------------------------------- khởi động
 setLang(lang);
-(() => {   // nút sáng / tối, nhớ trong trình duyệt
-  const b = document.getElementById("theme"), root = document.documentElement;
+(() => {
+  const b = $("theme"), root = document.documentElement;
   const show = () => { b.textContent = root.dataset.theme === "dark" ? "☀" : "☾"; };
   b.onclick = () => {
     if (root.dataset.theme === "dark") delete root.dataset.theme; else root.dataset.theme = "dark";
@@ -953,17 +1134,30 @@ setLang(lang);
   show();
 })();
 loadSources();
-fetch("/api/me").then(r => r.json()).then(m => {   // mật khẩu người xem: ẩn cài đặt, vẽ vùng, đổi nguồn, dọn danh sách
+fetch("/api/me").then(r => r.json()).then(m => {
   if (m.role !== "viewer") return;
-  document.body.classList.add("viewer"); $("role").hidden = false; $("srcsel").disabled = true;
+  document.body.classList.add("viewer"); $("role").hidden = false; $("switch-role").hidden = false; $("srcsel").disabled = true;
 }).catch(() => {});
-fetch("/api/events?limit=100&session=true").then(r => r.json()).then(l => l.reverse().forEach(e => renderEvent(e, false)));
+$("switch-role").onclick = async () => {
+  try {
+    const r = await fetch("/api/switch-role");
+    if (r.ok) location.reload();
+  } catch (e) {}
+};
+
+syncSessionEvents();
+let wasConnected = false;
 const es = new EventSource("/api/events/stream");
-es.onopen = () => { connState = "live_conn"; $("conn").className = "dot on"; $("conn-t").textContent = T(connState); };
+es.onopen = () => {
+  connState = "live_conn"; $("conn").className = "dot on"; $("conn-t").textContent = T(connState);
+  if (wasConnected) syncSessionEvents();
+  wasConnected = true;
+};
 es.onerror = () => { connState = "lost"; $("conn").className = "dot off"; $("conn-t").textContent = T(connState); };
 es.addEventListener("status", m => renderStatus(JSON.parse(m.data)));
 es.addEventListener("alarm_start", m => { const e = JSON.parse(m.data); renderEvent(e, true); toast(e); beep(); });
 es.addEventListener("alarm_end", m => renderEvent(JSON.parse(m.data), false));
+es.addEventListener("session_reset", () => { clearEndedLocal(); notify(T("session_cleared"), false); });
 loadSettings();
 </script>
 </body>

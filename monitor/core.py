@@ -56,55 +56,69 @@ class Engine:
 
     def configure(self, features=None, ppe_weights=None, ppe_conf=None, ppe_imgsz=None, ppe_runtime=None, person_conf=None,
                   required=None, vehicle_conf=None):
-        """Đổi cài đặt khi đang chạy (dashboard gọi từ thread khác). Model mới nạp xong mới gán vào self,
-        nên thread xử lý không bao giờ thấy trạng thái dở. Sự kiện của phần bị tắt tự đóng sau exit_s."""
+        """Đổi cài đặt khi đang chạy (dashboard gọi từ thread khác).
+        Chuẩn bị bản sao config và nạp model mới hoàn tất rồi mới commit vào self -> nếu nạp lỗi, cấu hình cũ vẫn nguyên vẹn.
+        Sự kiện của phần bị tắt tự đóng sau exit_s."""
         with self.lock:
             feat = {**self.feat, **{k: bool(v) for k, v in (features or {}).items() if k in self.feat}}
             feat["pose"] = feat["pose"] or feat["ppe"] or feat["fall"]   # PPE / té ngã cần keypoint
             kind = "pose" if feat["pose"] else "detector"
+
+            pc = dict(self.pc)
+            qc = dict(self.qc)
+            vc = dict(self.vc)
+
             if person_conf is not None:
-                self.pc["conf"] = float(person_conf)
+                pc["conf"] = float(person_conf)
             if ppe_conf is not None:
-                self.qc["conf"] = float(ppe_conf)
+                qc["conf"] = float(ppe_conf)
             if ppe_imgsz:
-                self.qc["imgsz"] = int(ppe_imgsz)
+                qc["imgsz"] = int(ppe_imgsz)
             if ppe_weights:
-                self.qc["weights"] = ppe_weights
+                qc["weights"] = ppe_weights
             if ppe_runtime:
-                self.qc["runtime"] = ppe_runtime
+                qc["runtime"] = ppe_runtime
             if required is not None:
-                self.qc["required"] = list(required)
+                qc["required"] = list(required)
             if vehicle_conf is not None:
-                self.vc["conf"] = float(vehicle_conf)
+                vc["conf"] = float(vehicle_conf)
+
             veh = self.veh
             if feat["vehicle"] and veh is None:
-                w, cls, sz = model_path(self.vc.get("weights", "yolo11n.pt")), self.vc.get("classes"), self.vc.get("imgsz", 640)
-                if not resolve(w).exists() and self.vc.get("fallback_weights"):   # chưa có models/vehicle.pt
-                    w, cls, sz = model_path(self.vc["fallback_weights"]), self.vc.get("fallback_classes"), 640
-                    print(f"[warn] Chưa có {self.vc.get('weights')} -> tạm dùng {w} (COCO)")
-                veh = VehicleDetector(prefer_engine(w), cls, sz, self.vc.get("conf", 0.35))
-            if veh:
-                veh.conf = self.vc.get("conf", 0.35)
+                w, cls, sz = model_path(vc.get("weights", "yolo11n.pt")), vc.get("classes"), vc.get("imgsz", 640)
+                if not resolve(w).exists() and vc.get("fallback_weights"):   # chưa có models/vehicle.pt
+                    w, cls, sz = model_path(vc["fallback_weights"]), vc.get("fallback_classes"), 640
+                    print(f"[warn] Chưa có {vc.get('weights')} -> tạm dùng {w} (COCO)")
+                veh = VehicleDetector(prefer_engine(w), cls, sz, vc.get("conf", 0.35))
+
             pose = self.pose
             if kind != self._pose_kind:   # model mới -> tracker mới, ID bắt đầu lại
-                pose = YOLO(prefer_engine(model_path(self.pc["weights"] if kind == "pose" else self.pc.get("detector", "yolo11n.pt"))),
+                pose = YOLO(prefer_engine(model_path(pc["weights"] if kind == "pose" else pc.get("detector", "yolo11n.pt"))),
                             task="pose" if kind == "pose" else "detect")
+
             ppe = self.ppe
-            if feat["ppe"] and self.qc.get("weights"):
-                path = model_path(self.qc["weights"], required=True)
-                rt = "trt" if path.endswith(".engine") else self.qc.get("runtime", "gpu")
+            if feat["ppe"] and qc.get("weights"):
+                path = model_path(qc["weights"], required=True)
+                rt = "trt" if path.endswith(".engine") else qc.get("runtime", "gpu")
                 if rt in ("gpu", "gpu_fp16") and not torch.cuda.is_available():   # máy không có GPU
                     rt = "cpu"
                 if ppe is None or ppe.weights != path or ppe.runtime != rt:
-                    ppe = PPEDetector(path, self.qc["imgsz"], self.qc["conf"], self.qc.get("postproc", True), rt)
+                    ppe = PPEDetector(path, qc["imgsz"], qc["conf"], qc.get("postproc", True), rt)
+
+            # Toàn bộ model đã nạp thành công -> mới cập nhật tham số và commit atomic vào self
+            if veh:
+                veh.conf = vc.get("conf", 0.35)
             if ppe:
-                ppe.conf, ppe.imgsz = self.qc["conf"], self.qc["imgsz"]
+                ppe.conf, ppe.imgsz = qc["conf"], qc["imgsz"]
+
             req = []
-            for it in self.qc.get("required", []):
+            for it in qc.get("required", []):
                 if it in ITEMS and ppe and ITEMS[it][0] in ppe.classes:
                     req.append(it)
                 elif ppe:
                     print(f"[warn] Bỏ mục PPE '{it}': model không có lớp {ITEMS.get(it, ('?',))[0]}")
+
+            self.pc, self.qc, self.vc = pc, qc, vc
             self.pose, self._pose_kind, self.ppe, self.required, self.feat = pose, kind, ppe, req, feat
             self.veh = veh
             if not feat["vehicle"]:
@@ -307,4 +321,3 @@ def person_summary(p):
     """Gọn cho API: không gửi keypoint."""
     return {"id": p["id"], "box": [round(v) for v in p["box"]], "alerts": p["alerts"],
             "ppe": sorted({s[0] for s in p["slots"].values()})}
-
