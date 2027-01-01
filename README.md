@@ -177,7 +177,7 @@ Box PPE thuộc về người có keypoint của bộ phận nằm trong box (n�
   ≥ 5 trong 10 **lần bỏ phiếu** gần nhất là vi phạm; 1 sự kiện / người / bộ phận; nối lại ID khi mất dấu ≤ 1,5 s; té ngã bằng
   model `models/fall_down.joblib` (cần scikit-learn; thiếu thì tự lùi về luật góc và in `[warn]`). Làm mượt nhãn và gán
   theo keypoint ở trên chỉ còn để **vẽ**, không quyết định cảnh báo.
-  Hai chỗ thêm so với `infer.py`: `vote_fps: 15` (bỏ phiếu tối đa 15 lần / giây, bằng nhịp đọc video lúc đo) và `reopen_s: 10`
+  Hai chỗ thêm so với `infer.py`: `vote_fps: 15` (chỉ PPE: bỏ phiếu tối đa 15 lần / giây, bằng nhịp đọc video lúc đo) và `reopen_s: 10`
   (hết vi phạm 10 s rồi vi phạm lại thì báo lại). Đặt cả hai = 0 thì sự kiện trùng `infer.py --pose --policy none`:
   45/45 trên 7 video, 52/52 trên 20 clip CAUCAFall (cùng file model PPE và pose .pt).
   Chấm bằng nhãn `analysis/ladder` (18 video, 16 vi phạm thật, 26s 960 FP16, đọc ở FPS gốc):

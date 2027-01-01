@@ -49,7 +49,8 @@ class Engine:
         self.deb = {k: Debouncer(**cfg["rules"].get(k, {})) for k in KINDS}
         if self.measured:
             vote = {k: self.mc[k] for k in ("min_frames", "window", "max_gap", "reopen_s", "vote_fps") if k in self.mc}
-            self.deb.update({k: VoteRules(**vote) for k in ("ppe", "fall")})
+            # té ngã: bỏ phiếu mọi frame như infer.py (DownDetector đã tự lấy mẫu 10 lần / giây và xác nhận 0,5 s)
+            self.deb.update({"ppe": VoteRules(**vote), "fall": VoteRules(**{**vote, "vote_fps": 0})})
         self.zones = zones or []      # list đa giác pixel; gán list mới để đổi vùng (an toàn giữa các thread)
         self.zone_tol = cfg["rules"]["zone"].get("tol", 0.02)   # dung sai mép vùng, tỉ lệ chiều cao khung
         self.w, self.h = frame_size
