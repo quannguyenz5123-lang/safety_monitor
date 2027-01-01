@@ -13,7 +13,8 @@ from ultralytics import YOLO
 from .config import model_path, prefer_engine, resolve
 from .draw import LABEL, PPE_COLORS, _label, draw
 from .events import EventStore
-from .ppe import ITEMS, PPE9, LabelSmoother, PPEDetector, assign, has_head, item_state, limb_filter
+from .measured import PERSON_CONF, TRACK_CONF, TRACKER, Relinker, VoteRules, is_fallen, violations
+from .ppe import CLASS_PART, ITEMS, PPE9, LabelSmoother, PPEDetector, assign, has_head, item_state, limb_filter
 from .rules import Debouncer, foot_point, is_lying
 from .vehicles import IDLE_SUFFIX, VehicleDetector, VehicleTracker, is_driver, near_vehicle
 
@@ -33,7 +34,10 @@ class Engine:
         self.vtrack = VehicleTracker(move_on=vr.get("move_on", 0.12), move_off=vr.get("move_off", 0.06))
         self.veh_margin = cfg["rules"].get("vehicle", {}).get("margin", 0.3)
         self.veh_min_h = cfg["rules"].get("vehicle", {}).get("min_h", 0.0)   # tỉ lệ chiều cao khung
+        self.measured = cfg["rules"].get("mode", "measured") == "measured"   # luật giống bản đo (monitor/measured.py)
+        self.mc = dict(cfg["rules"].get("measured", {}))
         self.tracker = str(resolve(pc["tracker"]))
+        self.relink, self.down = Relinker(), None
         self.ppe_every = max(1, int(qc.get("every", 1)))
         self.lock = threading.Lock()
         self.pose = self.ppe = self._pose_kind = None
@@ -43,6 +47,9 @@ class Engine:
         self.configure(features={k: bool(f.get(k, k != "vehicle")) for k in self.feat})
         self.fall_cfg = {k: cfg["rules"]["fall"][k] for k in ("torso_deg", "aspect")}
         self.deb = {k: Debouncer(**cfg["rules"].get(k, {})) for k in KINDS}
+        if self.measured:
+            vote = {k: self.mc[k] for k in ("min_frames", "window", "max_gap", "reopen_s", "vote_fps") if k in self.mc}
+            self.deb.update({k: VoteRules(**vote) for k in ("ppe", "fall")})
         self.zones = zones or []      # list đa giác pixel; gán list mới để đổi vùng (an toàn giữa các thread)
         self.zone_tol = cfg["rules"]["zone"].get("tol", 0.02)   # dung sai mép vùng, tỉ lệ chiều cao khung
         self.w, self.h = frame_size
@@ -96,6 +103,10 @@ class Engine:
                 pose = YOLO(prefer_engine(model_path(pc["weights"] if kind == "pose" else pc.get("detector", "yolo11n.pt"))),
                             task="pose" if kind == "pose" else "detect")
 
+            down = self.down
+            if feat["fall"] and self.measured and down is None:
+                down = self._load_down()
+
             ppe = self.ppe
             if feat["ppe"] and qc.get("weights"):
                 path = model_path(qc["weights"], required=True)
@@ -118,13 +129,29 @@ class Engine:
                 elif ppe:
                     print(f"[warn] Bỏ mục PPE '{it}': model không có lớp {ITEMS.get(it, ('?',))[0]}")
 
+            if pose is not self.pose:           # ID đếm lại từ 1
+                self.relink = Relinker()
             self.pc, self.qc, self.vc = pc, qc, vc
             self.pose, self._pose_kind, self.ppe, self.required, self.feat = pose, kind, ppe, req, feat
-            self.veh = veh
+            self.veh, self.down = veh, down
             if not feat["vehicle"]:
                 self._veh_dets, self._vtracks = [], []
             if not feat["ppe"]:
                 self._ppe_dets = []
+
+    def _load_down(self):
+        path = resolve(self.mc.get("fall_model", "models/fall_down.joblib"))
+        try:
+            from .action import DownDetector
+            return DownDetector(path)
+        except Exception as e:      # thiếu file / scikit-learn / khác phiên bản: vẫn chạy, nhưng không còn là luật đã đo
+            print(f"[warn] Không nạp được model té ngã {path} ({e}) -> dùng luật góc thân")
+            return None
+
+    def _person_conf(self):
+        """pose.conf để trống -> theo chế độ luật: 0,4 (giống bản đo) hoặc 0,25."""
+        c = self.pc.get("conf")
+        return c if c is not None else PERSON_CONF if self.measured and self._pose_kind == "pose" else 0.25
 
     def settings(self):
         """Cài đặt hiện tại cho dashboard."""
@@ -133,15 +160,29 @@ class Engine:
                 "vehicle_conf": self.vc.get("conf", 0.35),
                 "vehicle_model": str(self.vc.get("weights", "")), "vehicle_classes": self.vc.get("classes"),
                 "ppe_classes": sorted(self.ppe.classes) if self.ppe else PPE9,
-                "person_conf": self.pc["conf"], "required": list(self.qc.get("required", [])),
+                "rules_mode": "measured" if self.measured else "classic", "person_conf": self._person_conf(),
+                "required": list(self.qc.get("required", [])),
                 "items": [it for it, (pos, _, _) in ITEMS.items() if self.ppe and pos in self.ppe.classes]
                 if self.ppe else list(ITEMS)}
 
     # ------------------------------------------------------------------ suy luận
-    def _persons(self, frame, pose):
-        r = pose.track(frame, persist=True, tracker=self.tracker, imgsz=self.pc["imgsz"], conf=self.pc["conf"],
-                            classes=[0], verbose=False)[0]
+    def _persons(self, frame, pose, t):
+        conf = self._person_conf()
+        meas = self.measured and pose.task == "pose"     # không đọc self._pose_kind: có thể vừa đổi giữa frame
+        r = pose.track(frame, persist=True, tracker=TRACKER if meas else self.tracker, imgsz=self.pc["imgsz"],
+                       conf=min(TRACK_CONF, conf) if meas else conf, classes=[0], verbose=False)[0]
         b = r.boxes
+        if meas:
+            if b is None or len(b) == 0:
+                box, ids, kpts = np.zeros((0, 5)), np.zeros(0, int), np.zeros((0, 17, 3))
+            else:
+                box = np.concatenate([b.xyxy.cpu().numpy(), b.conf.cpu().numpy()[:, None]], 1)
+                ids = b.id.cpu().numpy().astype(int) if b.id is not None else np.full(len(b), -1)
+                kpts = r.keypoints.data.cpu().numpy()
+                k = box[:, 4] >= conf
+                box, ids, kpts = box[k], ids[k], kpts[k]
+            return [{"id": int(i), "box": x[:4].tolist(), "conf": float(x[4]), "kpts": q}
+                    for i, x, q in zip(self.relink(box, ids, t), box, kpts)]
         if b is None or b.id is None:
             return []
         if r.keypoints is not None:
@@ -157,8 +198,9 @@ class Engine:
         pose, ppe, feat, required = self.pose, self.ppe, self.feat, self.required   # cài đặt có thể đổi giữa chừng
         ppe = ppe if feat["ppe"] else None
         veh = self.veh if feat["vehicle"] else None
-        persons = self._persons(frame, pose)
-        if ppe and self._n % self.ppe_every == 0:
+        persons = self._persons(frame, pose, t)
+        ppe_ran = bool(ppe) and self._n % self.ppe_every == 0
+        if ppe_ran:
             self._ppe_dets = ppe(frame)
         if veh and self._n % self.ppe_every == 0:   # model 2 chạy cùng nhịp với PPE
             self._veh_dets = veh(frame)
@@ -176,6 +218,8 @@ class Engine:
             self.smooth(t, persons, self.kc)
         zones = self.zones
         obs = {k: {} for k in KINDS}
+        if self.measured:
+            self._measured_obs(t, persons, self._ppe_dets if ppe else None, ppe_ran, required, feat["fall"], obs)
         if len(self._drv) > 2000:               # phiếu người lái của track cũ
             self._drv.clear()
         for p in persons:
@@ -184,7 +228,7 @@ class Engine:
             p["foot"] = foot_point(p, self.kc)
             big = (p["box"][3] - p["box"][1]) >= self.pc["max_box_h"] * self.h
             real = {k: v for k, v in p["slots"].items() if k not in p.get("held", ())}
-            for it in (required if ppe and has_head(p, self.kc) else []):
+            for it in (required if ppe and not self.measured and has_head(p, self.kc) else []):
                 key = (tid, "no_" + it)
                 st = item_state(it, real, p, self.kc, ppe.classes)
                 if st is not None:
@@ -209,7 +253,7 @@ class Engine:
                 for cls in {tr["cls"] for tr in vtracks}:      # xe đang chạy -> đỏ; đứng yên -> mức nhẹ (~idle)
                     for d in (cls, cls + IDLE_SUFFIX):
                         obs["vehicle"][(tid, d)] = hit == d
-            ly = None if big or not feat["fall"] else is_lying(p, self.kc, **self.fall_cfg)
+            ly = None if big or self.measured or not feat["fall"] else is_lying(p, self.kc, **self.fall_cfg)
             if ly is not None:
                 obs["fall"][(tid, "fall")] = ly
 
@@ -249,8 +293,24 @@ class Engine:
         res["started"], res["ended"] = self._record(clean, t, started, ended, persons)
         return res
 
+    def _measured_obs(self, t, persons, dets, ppe_ran, required, fall, obs):
+        """Quan sát PPE / té ngã theo luật của bản đo. Dùng box thô của model (đã chống trùng), không dùng nhãn làm mượt:
+        làm mượt, gán theo keypoint chỉ còn để vẽ."""
+        if dets is not None:
+            for tid, items in violations(persons, dets, required).items():
+                for it, d in items.items():
+                    obs["ppe"][(tid, "no_" + it)] = d is not None if ppe_ran else None
+                    if d is not None:
+                        next(p for p in persons if p["id"] == tid).setdefault("viol", {})["no_" + it] = d
+        if fall:
+            q = [{"id": p["id"], "kp": p["kpts"][:, :2], "kc": p["kpts"][:, 2], "box": np.asarray(p["box"])} for p in persons]
+            down = self.down.update(t, q) if self.down else {}
+            for p in q:
+                obs["fall"][(p["id"], "fall")] = down[p["id"]][0] if p["id"] in down else \
+                    bool(is_fallen(p["box"], p["kp"], p["kc"], self.w, self.h))
+
     # ------------------------------------------------------------------ sự kiện
-    def _snapshot(self, frame, person, text):
+    def _snapshot(self, frame, person, text, viol=None):
         """Ảnh sự kiện: frame sạch + vùng cấm + CHỈ người vi phạm (box đỏ, nhãn '#ID ...', box PPE của người đó),
         cắt quanh người (16:9, đủ rộng để thấy vùng/bối cảnh) -> biết AI vào vùng / thiếu PPE."""
         img = frame.copy()
@@ -258,7 +318,10 @@ class Engine:
         draw_zones(img, self.zones, ())
         if person is None:
             return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
-        for cls, conf, (a, b, c, d) in person.get("slots", {}).values():
+        slots = list(person.get("slots", {}).values())
+        if viol is not None:      # bằng chứng: đúng box làm bật cảnh báo, thay box đã làm mượt của bộ phận đó
+            slots = [s for s in slots if CLASS_PART.get(s[0]) != CLASS_PART.get(viol[0])] + [viol]
+        for cls, conf, (a, b, c, d) in slots:
             col = PPE_COLORS.get(cls, (170, 170, 170))
             cv2.rectangle(img, (int(a), int(b)), (int(c), int(d)), col, 2)
             _label(img, f"{cls} {conf:.2f}", int(a), int(b), col, 0.45)
@@ -280,7 +343,9 @@ class Engine:
         new, closed = [], []
         by_id = {p["id"]: p for p in persons}
         for kind, (tid, detail) in started:
-            jpg = self._snapshot(frame, by_id.get(tid), f"#{tid} {LABEL[kind](detail)}") if frame is not None else None
+            p = by_id.get(tid)
+            jpg = self._snapshot(frame, p, f"#{tid} {LABEL[kind](detail)}", (p or {}).get("viol", {}).get(detail)) \
+                if frame is not None else None
             ev = self.store.start(kind, detail, tid, self.source, t, jpg) if self.store else \
                 {"id": None, "type": kind, "detail": detail, "track_id": tid, "start_s": round(t, 2)}
             self.open[(kind, (tid, detail))] = ev["id"]
@@ -302,6 +367,9 @@ class Engine:
         self.zones = []
         self.seen_ids = set()
         self.smooth.reset()
+        self.relink = Relinker()
+        if self.down:
+            self.down.reset()
         self._ppe_dets, self._veh_dets, self._vtracks = [], [], []
         self.vtrack.reset()
         self._drv = {}

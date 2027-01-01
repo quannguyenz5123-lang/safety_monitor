@@ -15,7 +15,7 @@ no_hi_vis, glove, no_glove, shoe, no_shoe`; `other_hat` và `bare_head` hiện r
 | Phát hiện người + ByteTrack | Dùng được, **chưa cải tiến** (chỉ chỉnh tham số `configs/bytetrack_tuned.yaml`) | luôn bật |
 | Pose estimation (keypoint) | **Đang làm**: chưa chốt model / chưa đánh giá | `features.pose: true` |
 | Thiếu PPE theo người | **Đang làm**: model PPE đang so sánh ở `ppe_detect`; gán theo keypoint mới là bản khung | `features.ppe: true` |
-| Té ngã | **Bản khung**: luật nghiêng thân, chưa thử trên video ngã thật | `features.fall: true` |
+| Té ngã | Model từ chuỗi keypoint (chép từ ppe_detect), chưa thử trên webcam thật | `features.fall: true` |
 | Model 2: phương tiện + cảnh báo người gần xe | `models/vehicle.pt` = V1_vehicle n640 (8 lớp: máy xúc, xe ben, xe xúc lật, xe ủi, máy khoan, xe nâng, ô tô, xe cẩu; 6,4 ms trên 1660S; bản s960 mAP50-95 0,542 để dự phòng ở `models/vehicle_s960.pt`). Chưa có file thì tạm dùng model COCO | `features.vehicle: true` (không có nút trên dashboard) |
 
 Mặc định chỉ chạy vùng cấm: detector thường (`pose.detector`, yolo11n như bản zone-monitor), điểm chân = giữa cạnh
@@ -159,7 +159,7 @@ Ngoại lệ `ppe.unassigned_conf: 0.7`: box không gán được mà conf ≥ 0
 không ra người; box rác trên nền ở 2 video phòng đều < 0,7).
 **Làm mượt nhãn** (`ppe.smooth_s: 1.0`, `LabelSmoother`): mỗi (ID người, chỗ – đầu/thân/từng bàn tay/bàn chân) giữ
 kết quả 1 s gần nhất, hiện lớp có tổng conf lớn nhất → hết lật glove ↔ no_glove từng frame. Clip Pexels 19832481
-(153 frame): số lần lật nhãn áo 48 → 8, tay 11 → 5. Nhãn đã làm mượt cũng là đầu vào luật cảnh báo PPE.
+(153 frame): số lần lật nhãn áo 48 → 8, tay 11 → 5. Nhãn đã làm mượt là đầu vào luật cảnh báo PPE ở chế độ `classic`.
 Thêm (2026-12-04): **hysteresis** (`smooth_margin: 1.5` – chỉ đổi nhãn khi lớp mới vượt 1,5× lớp đang hiện), cửa sổ áo
 2 s (`smooth_body_s`), và **giữ box khi bị che** (`hold_s: 3`): chỗ mất box (tay đặt lên đầu, tay che mặt) mà keypoint còn
 thấy → vẽ lại box cuối dời theo keypoint, nhãn ghi `(giu)` – bám theo pose thay cho Kalman. Pexels: lật áo 8 → 3, tay 5 → 3.
@@ -171,9 +171,28 @@ Box PPE thuộc về người có keypoint của bộ phận nằm trong box (n�
 `ok` / `missing` / không biết (không thấy bộ phận → không báo, tránh báo nhầm khi bị che). Model không có lớp âm
 (vd sơ đồ chỉ dương) thì "thấy bộ phận mà không có box dương" = thiếu.
 
-**Luật** (`monitor/rules.py`, tham số trong `configs/default.yaml` → `rules`): mỗi (người, loại) bật sự kiện khi điều
+**Chế độ luật** (`rules.mode` trong `configs/default.yaml`, đổi xong chạy lại dashboard):
+- `measured` (mặc định, `monitor/measured.py` + `monitor/action.py`): PPE và té ngã theo đúng luật đã đo trong báo cáo
+  (`infer.py --pose` của ppe_detect). Box PPE thuộc người có box chứa ≥ 50% diện tích nó; có box lớp âm là vi phạm; báo khi
+  ≥ 5 trong 10 **lần bỏ phiếu** gần nhất là vi phạm; 1 sự kiện / người / bộ phận; nối lại ID khi mất dấu ≤ 1,5 s; té ngã bằng
+  model `models/fall_down.joblib` (cần scikit-learn; thiếu thì tự lùi về luật góc và in `[warn]`). Làm mượt nhãn và gán
+  theo keypoint ở trên chỉ còn để **vẽ**, không quyết định cảnh báo.
+  Hai chỗ thêm so với `infer.py`: `vote_fps: 15` (bỏ phiếu tối đa 15 lần / giây, bằng nhịp đọc video lúc đo) và `reopen_s: 10`
+  (hết vi phạm 10 s rồi vi phạm lại thì báo lại). Đặt cả hai = 0 thì sự kiện trùng `infer.py --pose --policy none`:
+  45/45 trên 7 video, 52/52 trên 20 clip CAUCAFall (cùng file model PPE và pose .pt).
+  Chấm bằng nhãn `analysis/ladder` (18 video, 16 vi phạm thật, 26s 960 FP16, đọc ở FPS gốc):
+
+  | Luật | Báo nhầm | Bắt được |
+  |---|---|---|
+  | `measured` (mặc định, conf 0,25) | 26 | 13/16 |
+  | `measured`, `vote_fps: 0` | 34 | 14/16 |
+  | `classic` (conf 0,35) | 25 | 11/16 |
+  | Báo cáo, mức D (video đọc ở 15 FPS) | 25 | 13/16 |
+- `classic`: luật cũ theo giây, mô tả bên dưới. Vùng cấm và phương tiện luôn dùng luật này.
+
+**Luật theo giây** (`monitor/rules.py`, tham số trong `configs/default.yaml` → `rules`): mỗi (người, loại) bật sự kiện khi điều
 kiện đúng đủ `enter_s` giây với tỉ lệ frame đúng ≥ `ratio`, tắt khi không đúng liên tục `exit_s` giây (hoặc mất track).
-- **Thiếu PPE**: mục trong `ppe.required` (mặc định `helmet, hi_vis`; thêm `glove, shoe` nếu cần) ở trạng thái `missing`.
+- **Thiếu PPE** (classic): mục trong `ppe.required` (mặc định `helmet, hi_vis`; thêm `glove, shoe` nếu cần) ở trạng thái `missing`.
 - **Vùng cấm**: điểm chân (trung bình cổ chân; không thấy thì giữa cạnh dưới box) nằm trong đa giác. Mặc định báo ngay.
   Điểm ngoài cạnh vùng ≤ `rules.zone.tol` (2% chiều cao khung) vẫn tính là trong: người đứng sát camera bị cắt ở mép
   dưới có điểm chân đúng mép ảnh, còn vùng vẽ tay thường hụt mép vài px → trước đây báo chập chờn.
@@ -189,7 +208,7 @@ kiện đúng đủ `enter_s` giây với tỉ lệ frame đúng ≥ `ratio`, t�
     Người đứng trên xe lộ chân vẫn bị tính "gần xe".
   - Hạn chế: "gần" là **gần trong ảnh**, chưa phải mét (cần hiệu chỉnh mặt đất / homography mới đổi ra khoảng cách
     thật). Máy xúc đang đào tại chỗ (cần chuyển động) cũng tính là "đang chạy".
-- **Té ngã**: thân nghiêng > `torso_deg` (60°) so với phương đứng **và** khung keypoint rộng hơn cao (cúi nhặt đồ
+- **Té ngã** (classic): thân nghiêng > `torso_deg` (60°) so với phương đứng **và** khung keypoint rộng hơn cao (cúi nhặt đồ
   không bị tính vì chân vẫn đứng). Hạn chế: người nằm dọc hướng nhìn camera khó phát hiện.
 
 **Sự kiện** (`monitor/events.py`): bảng `events` trong `data/events.db` (id, type `ppe|zone|fall`, detail
@@ -270,6 +289,8 @@ configs/bytetrack_tuned.yaml  ByteTrack chỉnh để ít đổi ID (new_track_t
 monitor/core.py             Engine: người + track (+ pose) -> PPE -> gán -> luật -> vẽ -> sự kiện
 monitor/ppe.py              model PPE + gán box PPE cho người theo keypoint
 monitor/vehicles.py         model 2: phát hiện phương tiện + luật người ở gần xe
+monitor/measured.py         luật giống bản đo trong báo cáo (rules.mode: measured)
+monitor/action.py           model té ngã / nằm từ chuỗi keypoint
 monitor/rules.py            Debouncer (bật/tắt có độ trễ), điểm chân, phát hiện nằm/té
 monitor/zones.py            đọc/ghi/vẽ vùng cấm
 monitor/events.py           SQLite + ảnh chụp

@@ -1,6 +1,7 @@
 # models/: chỉ commit model cần để chạy trên máy mới (laptop demo); model khác để ngoài git
 models/*
 !models/ppe.pt
+!models/fall_down.joblib
 !models/ppe_yolo26s_960.pt
 !models/yolo11n.pt
 !models/vehicle.pt
